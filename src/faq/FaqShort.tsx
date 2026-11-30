@@ -1,7 +1,8 @@
-import { Video } from "@remotion/media";
+import { Audio, Video } from "@remotion/media";
 import React from "react";
 import {
   AbsoluteFill,
+  Easing,
   interpolate,
   Sequence,
   staticFile,
@@ -10,21 +11,42 @@ import {
 } from "remotion";
 import { Captions } from "./Captions";
 import { fontFamily } from "./font";
+import { CutawayView } from "./Cutaway";
 import { QuestionHeader } from "./QuestionHeader";
-import type { FaqClipProps } from "./types";
+import { musicFor } from "./music";
+import { SFX } from "./sfx";
+import type { Cutaway, FaqClipProps, Presenter } from "./types";
+
+const PUNCH = 1.04; // zoom of the "tight" shots
+const EASE_FRAMES = 14; // how long the zoom takes to settle after a cut
 
 /**
- * Zoom level for the talking head. Every jump-cut alternates between a wide and a
- * punched-in framing so removed pauses don't read as glitches; a slow push-in
- * runs underneath to keep the frame alive.
+ * Zoom level for the talking head. After each jump-cut the framing eases gently
+ * between wide and slightly tighter, instead of snapping, so removed pauses feel
+ * like a camera move; a very slow push-in runs underneath.
  */
 const useZoom = (cuts: number[]) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   let shot = 0;
-  for (const c of cuts) if (frame >= c) shot++;
-  const punch = shot % 2 === 1 ? 1.12 : 1;
-  const drift = interpolate(frame, [0, durationInFrames], [1, 1.06]);
+  let lastCut = 0;
+  for (const c of cuts) {
+    if (frame >= c) {
+      shot++;
+      lastCut = c;
+    }
+  }
+  const level = (s: number) => (s % 2 === 1 ? PUNCH : 1);
+  let punch = 1;
+  if (shot > 0) {
+    const t = interpolate(frame, [lastCut, lastCut + EASE_FRAMES], [0, 1], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+      easing: Easing.inOut(Easing.cubic),
+    });
+    punch = interpolate(t, [0, 1], [level(shot - 1), level(shot)]);
+  }
+  const drift = interpolate(frame, [0, durationInFrames], [1, 1.03]);
   return punch * drift;
 };
 
@@ -45,7 +67,10 @@ const ProgressBar: React.FC = () => {
   );
 };
 
-const DoctorTag: React.FC = () => {
+/** The livestream's speaker; clips from other videos set their own `presenter` in the spec. */
+const DEFAULT_PRESENTER: Presenter = { name: "BS. Lê Quang Hào", role: "Tư vấn dinh dưỡng" };
+
+const PresenterTag: React.FC<{ presenter: Presenter }> = ({ presenter }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const opacity = interpolate(
@@ -75,7 +100,7 @@ const DoctorTag: React.FC = () => {
           borderRadius: "14px 14px 14px 0",
         }}
       >
-        BS. Lê Quang Hào
+        {presenter.name}
       </div>
       <div
         style={{
@@ -88,14 +113,38 @@ const DoctorTag: React.FC = () => {
           display: "inline-block",
         }}
       >
-        Tư vấn dinh dưỡng
+        {presenter.role}
       </div>
     </div>
   );
 };
 
-export const FaqShort: React.FC<FaqClipProps> = ({ title, src, cuts, captions }) => {
+const FADE = 6; // frames the question header takes to fade around a cutaway
+
+/** The question header steps aside while a full-screen cutaway is up, like the reference. */
+const useHeaderOpacity = (cutaways: Cutaway[]) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  let covered = 0;
+  for (const c of cutaways) {
+    const a = Math.round(c.from * fps);
+    const b = Math.round(c.to * fps);
+    covered = Math.max(
+      covered,
+      interpolate(frame, [a - FADE, a, b, b + FADE], [0, 1, 1, 0], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      }),
+    );
+  }
+  return 1 - covered;
+};
+
+export const FaqShort: React.FC<FaqClipProps> = ({ title, src, cuts, captions, pageStarts, cutaways, style, presenter = DEFAULT_PRESENTER }) => {
+  const music = musicFor(style.music);
   const zoom = useZoom(cuts);
+  const headerOpacity = useHeaderOpacity(cutaways);
+  const { fps, durationInFrames } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: "#ddd" }}>
       <Sequence name="Footage">
@@ -115,15 +164,44 @@ export const FaqShort: React.FC<FaqClipProps> = ({ title, src, cuts, captions })
             "linear-gradient(to bottom, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.35) 100%)",
         }}
       />
-      <Sequence name="Doctor tag">
-        <DoctorTag />
-      </Sequence>
+      {presenter ? (
+        <Sequence name="Presenter tag">
+          <PresenterTag presenter={presenter} />
+        </Sequence>
+      ) : null}
+      {cutaways.map((c, i) => {
+        const from = Math.round(c.from * fps);
+        const to = Math.min(durationInFrames, Math.round(c.to * fps));
+        const name = c.kind === "broll" ? c.banner.join(" ") : c.title;
+        return to > from ? (
+          <Sequence key={i} name={name} from={from} durationInFrames={to - from} premountFor={fps}>
+            <CutawayView cutaway={c} banner={style.banner} />
+          </Sequence>
+        ) : null;
+      })}
       <Sequence name="Captions">
-        <Captions captions={captions} />
+        <Captions captions={captions} pageStarts={pageStarts} effect={style.caption} />
       </Sequence>
       <Sequence name="Question">
-        <QuestionHeader title={title} />
+        <AbsoluteFill style={{ opacity: headerOpacity }}>
+          <QuestionHeader title={title} />
+        </AbsoluteFill>
+        <Audio src={SFX.whoosh} volume={0.4} />
       </Sequence>
+      {music.file ? (
+      <Audio
+        name="Music"
+        src={staticFile(music.file)}
+        loop
+        volume={(f) =>
+          music.volume *
+          interpolate(f, [0, fps, durationInFrames - fps * 1.5, durationInFrames], [0, 1, 1, 0], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          })
+        }
+      />
+      ) : null}
       <ProgressBar />
     </AbsoluteFill>
   );

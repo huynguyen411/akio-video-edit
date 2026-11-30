@@ -17,7 +17,7 @@
  "ngam": "ng/ml",
  "ca vú": "K vú",
  "dối": "rối",
- "triển": "triền",
+ "triển miên": "triền miên",
  "tay biến": "tai biến",
  "nhịp tin": "nhịp tim",
  "ngừng tin": "ngừng tim",
@@ -55,5 +55,8 @@
  "thuyên giả": "thuyên giảm",
  "khỏi hàn": "khỏi hẳn",
  "học hòa": "học",
- "100m": "100mg"
+ "100m": "100mg",
+ "đánh chống ngực": "đánh trống ngực",
+ "thức quản": "thực quản",
+ "% đổ lên": "% trở lên"
 }

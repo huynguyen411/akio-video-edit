@@ -1,0 +1,12 @@
+{
+  "assetSourcing": "auto-search",
+  "_assetSourcing": "auto-search: use the library first, search Pexels/Mixkit for the gaps, then ask ONCE for the whole batch | library-only: never go online; use the library and defaults, keep the speaker on screen where nothing fits | ask: show both options at the start of each rollout",
+  "maxDownloadsPerClip": 14,
+  "stockSites": ["pexels.com (video, photos)", "mixkit.co (music)"],
+  "defaults": {
+    "music": "your-breath",
+    "banner": "wipe",
+    "caption": "highlight"
+  },
+  "_defaults": "Style used when the user does not pick one. The sync copies it into src/faq/library.generated.json, which src/faq/styles.ts reads"
+}

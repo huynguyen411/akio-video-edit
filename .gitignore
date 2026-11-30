@@ -14,3 +14,14 @@ public/**/*.mp4
 public/**/*.mov
 public/**/*.mp3
 public/**/*.wav
+
+# Media dropped into the faq-shorts skill's asset library (synced into public/ and asset/).
+.claude/skills/*/assets/**/*.mp3
+.claude/skills/*/assets/**/*.wav
+.claude/skills/*/assets/**/*.m4a
+.claude/skills/*/assets/**/*.ogg
+.claude/skills/*/assets/**/*.flac
+.claude/skills/*/assets/**/*.mp4
+.claude/skills/*/assets/**/*.mov
+.claude/skills/*/assets/**/*.m4v
+.claude/skills/*/assets/**/*.webm

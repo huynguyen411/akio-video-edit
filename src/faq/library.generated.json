@@ -1,0 +1,90 @@
+{
+ "music": {
+  "serene-view": {
+   "file": "faq/music/serene-view.mp3",
+   "credit": "Serene View — Arulo (Mixkit, free licence)",
+   "mood": "chillout, relaxed, soft bass and drums",
+   "volume": 0.13
+  },
+  "your-breath": {
+   "file": "faq/music/your-breath.mp3",
+   "credit": "Your Breath — Eugenio Mininni (Mixkit, free licence)",
+   "mood": "calm, warm piano",
+   "volume": 0.13
+  }
+ },
+ "sfx": {},
+ "broll": [
+  "bo-sung",
+  "bua-an",
+  "cang-thang",
+  "da-day",
+  "di-kham",
+  "do-ngot",
+  "duong",
+  "hat-dinh-duong",
+  "hoi-hop",
+  "mat-ngu",
+  "mat-troi",
+  "ngu-ngon",
+  "phong-thi-nghiem",
+  "ruy-bang-hong",
+  "te-bao-do",
+  "te-bao-tim",
+  "thu-gian",
+  "vien-uong-tong-hop",
+  "vitamin",
+  "xuong-khop"
+ ],
+ "images": [
+  "cang-thang",
+  "chat-beo",
+  "chuyen-hoa",
+  "dau-dau",
+  "di-kham",
+  "giac-ngu",
+  "hoc-tap",
+  "hoi-hop",
+  "magie",
+  "mat-ngu",
+  "nang-suat",
+  "protein",
+  "thu-gian",
+  "tieu-hoa",
+  "tinh-bot",
+  "tinh-than",
+  "trao-nguoc",
+  "vitamin-c",
+  "vitamin-d",
+  "vitamin-k2",
+  "xuong-khop"
+ ],
+ "brollReady": [
+  "bo-sung",
+  "bua-an",
+  "cang-thang",
+  "da-day",
+  "di-kham",
+  "do-ngot",
+  "duong",
+  "hat-dinh-duong",
+  "hoi-hop",
+  "mat-ngu",
+  "mat-troi",
+  "ngu-ngon",
+  "phong-thi-nghiem",
+  "ruy-bang-hong",
+  "te-bao-do",
+  "te-bao-tim",
+  "thu-gian",
+  "vien-uong-tong-hop",
+  "vitamin",
+  "xuong-khop"
+ ],
+ "defaults": {
+  "music": "your-breath",
+  "banner": "wipe",
+  "caption": "highlight"
+ },
+ "assetSourcing": "auto-search"
+}
