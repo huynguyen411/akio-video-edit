@@ -1,58 +1,91 @@
 ---
 name: faq-single
-description: Turn ONE raw FAQ video (a single question and its answer, landscape or phone-portrait) into one vertical 1080x1920 short in the faq-shorts house style, without splitting it into several questions. Use when the user brings a new raw video that is already one Q&A, or asks to edit/style a single FAQ recording rather than a long multi-question livestream.
+description: Split a raw FAQ / Q&A livestream into one raw video per question — transcribe it with Whisper, pick each question's time range, and cut it (cut only — no reframing, captions, effects or pause trimming; the source's resolution and orientation are kept). The outputs are the source clips the faq-shorts skill styles later. Use when the user brings a new raw livestream and wants it transcribed and cut into per-question videos.
 ---
 
-# FAQ single video
+# FAQ single — livestream → one raw video per question
 
-Same look and rules as the **faq-shorts** skill (`.claude/skills/faq-shorts/SKILL.md`) — read it first and follow its hard rules (no customer PII, ask before downloading, preview in Studio before rendering, commit only when asked), style rules, style options, asset library and sourcing mode. This skill only replaces its "split the livestream into questions" part: one raw video in, one short out.
+Input: one raw livestream. Output: one plain cut per question, plus that cut's own transcript and a ready spec, for the **faq-shorts** skill to style later. Nothing else happens to the video: no 1080×1920 reframing, captions, cutaways, music, loudness or pause trimming.
 
-| Piece | File |
+All scripts live in this skill's `scripts/` folder:
+
+| Script | Does |
 |---|---|
-| Raw video + its transcript (git-ignored) | `asset/faq/singles/<slug>/raw.mp4`, `transcript.json`, optional `names.json` |
-| One-entry spec (id, title, parts, cropX, presenter) | `scripts/faq/spec-<slug>.json` |
-| Set-up / transcript / cut helper | `scripts/faq/single.py` |
-| Output | `public/faq/clips/faq-<slug>.mp4`, entry `Faq-<slug>` in `src/faq/clips.json` (Studio composition `Faq-<slug>`) |
-| Cutaways | `src/faq/cutaways.ts` under the key `"Faq-<slug>"` |
+| `scripts/transcribe.py <video> <out_dir> [model]` | Whisper with word timestamps → `transcript.json` + `readable.txt` (GPU: MLX on Mac, CUDA on NVIDIA; CPU fallback) |
+| `scripts/split.py <video> <questions.json> <transcript.json> <out_dir> [--names names.json] [ID ...]` | Cuts each question (joining its `parts`), on the GPU (VideoToolbox on Mac; NVENC / Quick Sync / AMF on Windows) → `<id>.mp4`, `<id>.json`, `<id>.spec.json`, `index.json` |
 
-`<slug>` is lowercase-with-dashes, named after the topic (e.g. `vitamin-d-tre-em`), never after a person.
+Layout for a livestream named `<name>` (e.g. `thu6-27-11`, lowercase-with-dashes, named after the date/show, never a person):
+
+| Piece | Path |
+|---|---|
+| Raw livestream (git-ignored) | `asset/<name>/original/<file>` |
+| Transcript, readable text, viewer names (git-ignored) | `asset/<name>/resources/transcript.json`, `readable.txt`, `names.json` |
+| Question list: id, title, parts (committed, no names) | `scripts/faq/spec-<name>.json` |
+| Per-question cuts (git-ignored) | `asset/<name>/questions/<id>.mp4` + `<id>.json` + `<id>.spec.json`, `index.json` |
+
+`asset/` can be a normal folder in the project or, optionally, a symlink to another drive (on this Mac it links to an external SSD to save internal space). The scripts don't care which. Don't create, remove or re-point that link yourself. If `asset/` is a broken link, the drive isn't mounted: ask the user rather than creating a local folder in its place. On exFAT drives macOS adds `._*` sidecar files; ignore them.
+
+## Hard rules
+- **No customer PII, ever.** Viewer names go only in the git-ignored `asset/<name>/resources/names.json` (`{"blank": [...], "check": [...]}`) and the transcript. Never in titles, ids, the spec, commit messages or chat — when reporting, say "a viewer name at 12.3 s", never the name. `parts` must skip the host reading a viewer's name out.
+- **Always use the GPU** (see "GPU per platform"). The scripts fall back to the CPU only when the GPU path fails, and print that; tell the user when it happens.
+- Cut only. Don't add reframing, captions or any styling here — that's faq-shorts.
+- Commit only when the user asks (only the spec and this skill are committable; all media and transcripts are git-ignored).
 
 ## Workflow
+`S=.claude/skills/faq-single/scripts`; always run Python as `python3 -I -X utf8` (on Windows the command is usually `python`; the bash lines work in Git Bash, which Claude Code uses there).
 
-### 1. Put the video in place and transcribe
-Ask the user for the file if they haven't given a path. Copy it to `asset/faq/singles/<slug>/raw.mp4` (keep the original extension if not mp4), then:
+### 1. Put the livestream in place
+Ask for the file path if the user hasn't given one. Copy (don't move) it to `asset/<name>/original/`. Check it with `ffprobe` (duration, resolution, audio stream) and the free space where `asset/` really lives (`df -h asset/`): the cuts together take roughly the size of the original.
+
+### 2. Transcribe (once per livestream; minutes on the GPU)
 ```bash
-python -I -X utf8 scripts/faq/single.py init <slug>          # large-v3-turbo; slow on CPU (~6 min per 10 min of video)
+python3 -I -X utf8 $S/transcribe.py "asset/<name>/original/<file>" asset/<name>/resources > "$SCRATCH/tx.log" 2>&1
 ```
-Run it in the background for anything over a few minutes. Use the `small` model only for a quick test; its Vietnamese is poor ("Má D" for Magie).
+Run it in the background. The first log line must name a GPU backend — `backend mlx (GPU)` on a Mac, `backend faster-whisper CUDA (GPU)` on Windows/NVIDIA. If it says CPU (or `GPU transcription failed`), the GPU setup is missing (see "GPU per platform") — tell the user before letting an hour-long CPU run continue. Default model `large-v3-turbo` (the only one cached; others download a few hundred MB — ask first). `small` is for quick tests only; its Vietnamese is poor.
 
-### 2. Read it and fill in the spec
+### 3. Pick the questions → `scripts/faq/spec-<name>.json`
+Read `readable.txt` (and `transcript.json` for exact word times). For each viewer question find where the question starts and where the answer ends:
+```json
+[{"id": "Faq2711Q01", "title": ["52 tuổi tóc bạc nhiều", "nên bổ sung vi chất gì?"], "parts": [[190.6, 439.8]]}]
+```
+- **id**: `Faq<DDMM>Q<NN>` in the order asked.
+- **title**: two short lines rewriting the question, no names (faq-shorts uses it as the header).
+- **parts**: source seconds, increasing. Start after the host reads out the viewer's name; split into several ranges to drop names, greetings, ads or off-topic digressions. When an answer comes back later in the stream, add that range too (it's joined in order). Start ~0.3 s before the first word, end ~0.5 s after the last.
+- Add every viewer name you hear to `names.json` (`blank` = always blank out, `check` = look again).
+- Optional `presenter` / `cropX` keys are passed through to the spec faq-shorts uses.
+Show the user the list (id, title, duration) and let them adjust before cutting.
+
+### 4. Cut
 ```bash
-python -I -X utf8 scripts/faq/single.py text <slug>
+python3 -I -X utf8 $S/split.py "asset/<name>/original/<file>" scripts/faq/spec-<name>.json \
+  asset/<name>/resources/transcript.json asset/<name>/questions \
+  --names asset/<name>/resources/names.json [Faq2711Q02 ...] > "$SCRATCH/split.log" 2>&1
 ```
-Edit `scripts/faq/spec-<slug>.json`:
-- **title**: two short lines rewriting the question (no names), like the livestream titles.
-- **parts**: `init` covers first word → last word. Trim greetings / sign-offs / off-topic bits by splitting into several `[start, end]` ranges. **If the question is read out with a viewer's name, start after it** (and add the name to `names.json` `blank`/`check` in the singles folder). Do not split into several shorts; if the answer runs past ~3 minutes, tell the user and offer to trim digressions with `parts`, not to split.
-- **cropX** (landscape only): left edge of the 820-px-wide area shown, in the source scaled to 1080 tall. Default is centred. Grab a frame (`ffmpeg -ss 10 -i raw.mp4 -frames:v 1 -vf scale=-2:1080 f.png`), find the speaker's centre x, set `cropX = x - 410`.
-- **presenter**: `{"name": "...", "role": "..."}` for the speaker's name tag (it's the expert, not a customer), or `null` for no tag. Leave it out only for the livestream doctor. Ask the user if you don't know who is speaking.
-- Portrait (phone) videos fill the frame; `cropX` is ignored. Check in stills that the question header doesn't cover the speaker's face; if it does, tell the user (the header position is shared, so changing it affects every clip).
+Run it in the background for a whole livestream (on a Mac about 10 s per minute of output: 5 min of cuts took 45 s). The first log line says which encoder it picked. Each line prints `id: duration, parts`; it warns `(expected …)` if a cut came out the wrong length and `NAME? at …s` if a kept word matches `names.json`. For each `NAME?`, look at that question's `<id>.json` around that time and fix `parts` (then re-cut just that id). Re-running with IDs only re-cuts those; `index.json` keeps the rest.
 
-### 3. Cut, check names
-```bash
-python -I -X utf8 scripts/faq/single.py cut <slug>
-mkdir -p "$S/pii" && cp public/faq/clips/faq-<slug>.mp4 "$S/pii/q-<slug>.mp4" \
-  && python -I -X utf8 scripts/faq/pii_check.py "$S/pii" asset/faq/resources/names.json
-```
-(`pii_check.py` scans files named `q*.mp4` in a folder; copy the clip into a scratch folder under that name. Also pass the single's own `names.json` if it has one.) Fix mis-heard words in `scripts/faq/fixes.json` as multi-word phrases, then `CAPTIONS_ONLY=1 python … single.py cut <slug>`.
+Each part is widened into the surrounding silence — up to 0.3 s before (`--pad`) and 1.5 s after (`--pad-end`) — so the first and last words aren't clipped and the answer ends with a breath; it never reaches a word outside the part, so a cut that starts right after another word (e.g. a viewer name) stays tight there — check those by ear and move the spec boundary if a word is clipped. `--pad 0 --pad-end 0` cuts exactly.
 
-### 4. Style, cutaways, assets, preview, render
-Exactly as faq-shorts steps 4–7 and its Style options / Asset sourcing sections, using the composition id `Faq-<slug>`:
-- Style: per-clip overrides in `src/faq/styles.ts` → `CLIP_STYLES["Faq-<slug>"]`; otherwise `config.json` defaults.
-- Cutaways: `CUTAWAYS["Faq-<slug>"]` in `src/faq/cutaways.ts`, from the clip's captions in `clips.json`.
-- Assets: library and earlier downloads first; then search per the sourcing mode; one approval batch.
-- Preview `http://localhost:3000/Faq-<slug>` in Studio; render `npx remotion render Faq-<slug> out/faq/Faq-<slug>.mp4` only when the user asks.
+Output per question: `<id>.mp4` (H.264, source resolution and fps, AAC 256k), `<id>.json` (transcript re-timed to clip seconds), `<id>.spec.json` (`parts: [[0, duration]]`).
 
-## Notes
-- Any resolution works: landscape sources are scaled to 1080 tall first; portrait sources are scaled/cropped to 1080×1920.
-- Re-cutting a clip that already has cutaways: use `scripts/faq/retime.py save/apply Faq-<slug>` around the cut (see faq-shorts).
-- `CAPTIONS_ONLY=1` refuses to update a clip whose timing no longer matches its mp4 (e.g. after the cutting rules changed) and prints `SKIPPED`; re-cut that clip instead.
+### 5. Check and hand over
+- Spot-check a few cuts: first and last second (`ffmpeg -ss 0 -t 2` / `-sseof -2`) — no clipped word at either end, no viewer name.
+- Report to the user: number of questions, total minutes, where the files are, any fallbacks or name flags. Don't paste names.
+- To style a question, go to **faq-shorts**: its `cut.py` takes `<id>.mp4`, `<id>.json` and the spec (copy `<id>.spec.json` into `scripts/faq/`, where `cut.py` finds `fixes.json`).
+
+## GPU per platform
+| | Transcribe (`transcribe.py`) | Cut (`split.py`) |
+|---|---|---|
+| macOS, Apple Silicon | MLX (`pip install mlx-whisper`) | VideoToolbox `h264_videotoolbox` |
+| Windows/Linux, NVIDIA | faster-whisper on CUDA, float16 (`pip install faster-whisper nvidia-cublas-cu12 nvidia-cudnn-cu12`; needs a recent NVIDIA driver) | NVENC `h264_nvenc` with CUDA decode |
+| Windows, Intel / AMD GPU | CPU only (faster-whisper has no GPU path for them) | Quick Sync `h264_qsv` / AMF `h264_amf` |
+| Anything else | faster-whisper on the CPU, int8 | libx264 CRF 16 |
+
+- Both scripts pick automatically: `split.py` test-encodes a few frames with each GPU encoder and uses the first that works (an encoder listed by ffmpeg can still lack the hardware or driver).
+- Windows needs an ffmpeg build with those encoders (e.g. the gyan.dev "full" build) on `PATH`.
+- If CUDA transcription fails with a missing `cublas64_12.dll` / `cudnn_ops64_9.dll`, the pip NVIDIA libraries aren't on the DLL path; add their `bin` folders under `site-packages/nvidia/*/bin` to `PATH`, or the script will fall back to the CPU.
+- The `large-v3-turbo` model downloads once per machine (MLX and faster-whisper use different copies, each a few hundred MB to ~1.6 GB) — tell the user before the first run on a new machine.
+
+## Gotchas
+- Phone livestreams are often HEVC portrait with extra data/cover streams; `split.py` keeps only the first video and audio stream and re-encodes to H.264 so Remotion and ffmpeg read it easily.
+- Seeking is frame-accurate because the cut re-encodes; stream-copy (`-c copy`) would snap to keyframes and clip words, so don't switch to it.
+- `SPLIT_CPU=1` forces libx264 (CRF 16); `TX_BACKEND=cpu` forces faster-whisper.
