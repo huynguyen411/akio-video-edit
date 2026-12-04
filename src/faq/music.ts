@@ -12,7 +12,7 @@ export type MusicTrack = {
 /**
  * Background music a clip can choose from (see src/faq/styles.ts). Tracks come from the
  * faq-shorts skill's asset library (.claude/skills/faq-shorts/assets/music/), synced by
- * scripts/faq/sync_assets.py into public/faq/music/ and library.generated.json.
+ * the skill's scripts/sync_assets.py into public/faq/music/ and library.generated.json.
  */
 export const MUSIC: Record<string, MusicTrack> = {
   ...library.music,
