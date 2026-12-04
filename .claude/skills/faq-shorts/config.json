@@ -1,4 +1,15 @@
 {
+  "presenter": {
+    "name": "BS. Lê Quang Hào",
+    "role": "Tư vấn dinh dưỡng"
+  },
+  "_presenter": "Default name tag (a clip's edit.json \"presenter\": \"default\"). null = no tag.",
+  "language": "vi",
+  "_language": "Caption rules and transcription language: languages/<language>.json",
+  "media": "faq",
+  "_media": "Folder under public/ for clips and library media: public/<media>/clips, music, sfx, broll, images",
+  "sharedBroll": "asset/faq/broll",
+  "_sharedBroll": "Raw shared B-roll (from assets/broll/ and earlier downloads)",
   "maxDownloadsPerClip": 14,
   "stockSites": [
     "pexels.com (video, photos)",
@@ -10,11 +21,19 @@
     "banner": "wipe",
     "caption": "highlight"
   },
-  "_defaults": "Suggested first when asking the user (ratio, music, banner, caption). The sync copies them into src/faq/library.generated.json, which src/faq/styles.ts reads",
+  "_defaults": "Style suggested first, and used for clips that didn't choose one (ratio, music, banner, caption)",
   "ratios": {
     "9:16": "1080x1920 — TikTok, Reels, Shorts",
     "4:5": "1080x1350 — Facebook / Instagram feed",
     "1:1": "1080x1080 — square feed post",
     "16:9": "1920x1080 — YouTube, landscape"
-  }
+  },
+  "gallerySample": {
+    "caption": "bữa ăn cân đối lành mạnh",
+    "banner": [
+      "TẾ BÀO UNG THƯ",
+      "PHÁT TRIỂN NHỜ ĐƯỜNG"
+    ]
+  },
+  "_gallerySample": "Text shown in the FaqEffects gallery in Studio"
 }

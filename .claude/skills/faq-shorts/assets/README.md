@@ -18,9 +18,9 @@ Then:
 python3 -I -X utf8 .claude/skills/faq-shorts/scripts/sync_assets.py
 ```
 
-The sync normalises music to -14 LUFS, converts images to ~1080 px JPEG, copies everything into
-`public/faq/…` / `asset/faq/broll/`, and writes `src/faq/library.generated.json`, which the code
-reads. Nothing else to edit. Open the `FaqEffects` composition in Studio to compare text effects.
+The sync normalises music to -14 LUFS, converts images to ~1080 px JPEG and copies everything into
+`public/<media>/…` and the shared B-roll folder (both set in the skill's `config.json`), then lists
+what is available. Nothing else to edit. Open the `FaqEffects` composition in Studio to compare text effects.
 
 ## Naming
 

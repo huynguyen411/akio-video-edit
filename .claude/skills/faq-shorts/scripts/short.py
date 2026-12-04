@@ -7,12 +7,12 @@ commands
   list            every question video available to edit (no <question>)
   init   <q>      create the edit folder asset/<name>/shorts/<id>/ (broll/ drop folder + edit.json); safe to re-run
   status <q>      the choices in edit.json and what is in broll/
-  cut    <q>      the talking-head clip in the chosen ratio, with captions -> public/faq/clips/<id>/, src/faq/clips.json
+  cut    <q>      the talking-head clip in the chosen ratio, with captions -> public/<media>/clips/<id>/, src/faq/clips.json
                   (re-cutting moves the clip's cutaways in src/faq/cutaways.ts so they stay on the same words)
   trim   <q> <from> <to>   leave out a stretch, in the short's own time as seen in Studio ("0:03" "0:05" or 3 5);
                   snapped to whole words, prints what was removed, re-cuts. More options:
   trim   <q> --list | --undo | --clear
-  media  <q>      every video / photo in broll/ -> fitted to the ratio in public/faq/clips/<id>/{broll,images}/
+  media  <q>      every video / photo in broll/ -> fitted to the ratio in public/<media>/clips/<id>/{broll,images}/
   render <q>      final MP4 on the GPU -> asset/<name>/shorts/<id>/<id>.mp4 (only after the user approved the preview)
 
 edit.json (written by init; the skill fills it from the user's answers):
@@ -22,13 +22,14 @@ edit.json (written by init; the skill fills it from the user's answers):
   banner    B-roll headline effect from src/faq/effects/index.ts
   music     a track from the skill's assets/music, or "none"
   title     the question header, one string per line
-  presenter null (no name tag), "default" (the livestream's doctor) or {"name": ..., "role": ...}
+  presenter null (no name tag), "default" (config.json -> presenter) or {"name": ..., "role": ...}
   cropX / cropY / fit   optional framing (see cut.py)
   remove    [[s, e], ...] stretches left out, in seconds of the question video (written by trim)
 """
 import glob, json, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG = json.load(open(os.path.join(os.path.dirname(HERE), "config.json"), encoding="utf-8"))
 RATIOS = {"9:16": (1080, 1920), "4:5": (1080, 1350), "1:1": (1080, 1080), "16:9": (1920, 1080)}
 VIDEO = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 IMAGE = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
@@ -69,7 +70,7 @@ def paths(name, qid, video):
         "dir": f"asset/{name}/shorts/{qid}",
         "edit": f"asset/{name}/shorts/{qid}/edit.json",
         "drop": f"asset/{name}/shorts/{qid}/broll",
-        "public": f"public/faq/clips/{qid}",
+        "public": f"public/{CONFIG['media']}/clips/{qid}",
         "out": f"asset/{name}/shorts/{qid}/{qid}.mp4",
     }
 
@@ -200,6 +201,25 @@ def retime_cutaways(qid, old, new):
             print(f"  WARNING: a cutaway at {m[1]}s is now {float(m[2]) - float(m[1]):.1f}s long - its words were removed; fix or delete it")
 
 
+def music_track(name):
+    """The chosen music's prepared file and level (from assets/music/<name>.json)."""
+    if name == "none":
+        return None
+    f = f"public/{CONFIG['media']}/music/{name}.mp3"
+    if not os.path.exists(f):
+        sys.exit(f"music {name!r} isn't prepared - run sync_assets.py (or pick another track)")
+    meta = os.path.join(os.path.dirname(HERE), "assets", "music", f"{name}.json")
+    volume = json.load(open(meta, encoding="utf-8")).get("volume", 0.13) if os.path.exists(meta) else 0.13
+    return {"file": os.path.relpath(f, "public"), "volume": float(volume)}
+
+
+def local_sfx():
+    """Sound effects replaced by files in assets/sfx/ (prepared into public/<media>/sfx/)."""
+    d = f"public/{CONFIG['media']}/sfx"
+    files = sorted(f for f in os.listdir(d) if not f.startswith(".")) if os.path.isdir(d) else []
+    return {os.path.splitext(f)[0]: os.path.relpath(os.path.join(d, f), "public") for f in files}
+
+
 def cmd_cut(arg):
     rc = run_cut(arg)
     sys.exit(rc)
@@ -224,6 +244,8 @@ def run_cut(arg):
         if k in e:
             q[k] = e[k]
     q["remove"] = e.get("remove", [])
+    q["track"] = music_track(e["music"])
+    q["sfx"] = local_sfx()
     spec = os.path.join(p["dir"], ".spec.json")
     json.dump([q], open(spec, "w", encoding="utf-8"), ensure_ascii=False)
     cmd = [sys.executable, "-I", "-X", "utf8", os.path.join(HERE, "cut.py"), video, p["transcript"], spec,

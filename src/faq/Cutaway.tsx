@@ -13,7 +13,7 @@ import {
 import { BANNER_EFFECTS, type BannerEffectName } from "./effects";
 import { fontFamily } from "./font";
 import { useLayout } from "./layout";
-import { SFX } from "./sfx";
+import type { SfxSet } from "./sfx";
 import type { BrollCutaway, Cutaway, SlideCutaway } from "./types";
 
 const RED = "#D7262E";
@@ -223,12 +223,12 @@ const PaperSlide: React.FC<{ cutaway: SlideCutaway }> = ({ cutaway }) => {
 };
 
 /** One cutaway with its sound effects. Rendered inside a Sequence spanning from..to. */
-export const CutawayView: React.FC<{ cutaway: Cutaway; banner: BannerEffectName }> = ({ cutaway, banner }) => {
+export const CutawayView: React.FC<{ cutaway: Cutaway; banner: BannerEffectName; sfx: SfxSet }> = ({ cutaway, banner, sfx: SFX }) => {
   const { fps } = useVideoConfig();
   return (
     <AbsoluteFill>
       {cutaway.kind === "broll" ? <BrollShot cutaway={cutaway} banner={banner} /> : <PaperSlide cutaway={cutaway} />}
-      <Audio src={cutaway.kind === "broll" ? SFX.whoosh : SFX.pageTurn} volume={0.3} />
+      <Audio src={cutaway.kind === "broll" ? SFX.whoosh : SFX["page-turn"]} volume={0.3} />
       {cutaway.kind === "slide" && cutaway.mineral ? (
         <Sequence from={6} layout="none" name="Ding">
           <Audio src={SFX.ding} volume={0.22} />

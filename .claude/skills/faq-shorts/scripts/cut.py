@@ -20,6 +20,7 @@ spec: [{"id": "Faq2711Q03", "title": [...], "parts": [[s, e], ...],
 --names   {"blank": [...]} names blanked out of captions (default: names.json next to the transcript)
 --stats   transcript used to learn which syllables form words for line breaks (default: the
           transcript itself; pass the whole livestream's for better breaks)
+--language  caption rules from the skill's languages/<language>.json (default: config.json -> language)
 The clip goes to <public_dir>/<id>.mp4; its entry (captions, cuts, size, ...) is merged into <clips.json>.
 """
 import argparse, json, subprocess, sys, os, re, tempfile, unicodedata
@@ -38,6 +39,7 @@ ap.add_argument("--ratio", default="9:16", choices=RATIOS)
 ap.add_argument("--fixes", default=os.path.join(SKILL, "fixes.json"))
 ap.add_argument("--names")
 ap.add_argument("--stats")
+ap.add_argument("--language")
 a = ap.parse_intermixed_args()
 
 FPS = 30
@@ -67,9 +69,12 @@ if os.path.exists(NAMES_PATH):
 FIXES = {tuple(unicodedata.normalize("NFC", k).lower().split()): v for k, v in FIXES.items()}
 MAXN = max(len(k) for k in FIXES)
 
-# Spoken filler left out of the captions (the audio is untouched). Single words and phrases.
-FILLERS = {("cái",), ("thì",), ("ạ",), ("à",), ("ờ",), ("ừ",), ("ừm",), ("ơ",), ("nhé",),
-           ("vâng", "ạ"), ("có", "thể", "nói", "là"), ("nói", "chung", "là")}
+# Caption rules for the language (fillers, line breaks, compounds): see languages/<language>.json.
+CONFIG = json.load(open(os.path.join(SKILL, "config.json"), encoding="utf-8"))
+LANG = json.load(open(os.path.join(SKILL, "languages", f"{a.language or CONFIG['language']}.json"), encoding="utf-8"))
+phrases = lambda key: {tuple(unicodedata.normalize("NFC", p).lower().split()) for p in LANG.get(key, [])}
+FILLERS = phrases("fillers")
+KEEP_FILLER_BEFORE = {k: set(v) for k, v in LANG.get("keepFillerBefore", {}).items()}
 
 norm = lambda t: unicodedata.normalize("NFC", re.sub(r"[.,?!…]+$", "", t.strip())).lower()
 
@@ -93,11 +98,13 @@ def fix_words(words):
 def drop_fillers(words):
     """Remove filler words/phrases and immediate word repeats ("nó nó") from the caption words."""
     out, i = [], 0
+    longest = max((len(f) for f in FILLERS), default=1)
     while i < len(words):
-        for n in (4, 3, 2, 1):
+        for n in range(longest, 0, -1):
             key = tuple(norm(w["w"]) for w in words[i:i + n])
-            # "cái" is a real pronoun before đó/đấy/này/kia/gì ("những cái đó"), so keep it there.
-            if key == ("cái",) and i + 1 < len(words) and norm(words[i + 1]["w"]) in {"đó", "đấy", "này", "kia", "gì"}:
+            # Some fillers are real words before certain others (keepFillerBefore), so keep them there.
+            if (n == 1 and key and key[0] in KEEP_FILLER_BEFORE and i + 1 < len(words)
+                    and norm(words[i + 1]["w"]) in KEEP_FILLER_BEFORE[key[0]]):
                 continue
             if len(key) == n and key in FILLERS:
                 tail = re.search(r"[.,?!…]+$", words[i + n - 1]["w"].strip())
@@ -112,12 +119,11 @@ def drop_fillers(words):
     return out
 
 # Caption line breaking: words a line should not end on, and words a new line reads well starting with.
-NO_END = {"của", "các", "những", "một", "là", "có", "cho", "với", "trong", "và", "hay", "hoặc", "được", "bị",
-          "đến", "từ", "để", "rằng", "mà", "như", "ở", "chúng", "rất", "đã", "sẽ", "đang", "không", "nhiều", "vào", "cái"}
-GOOD_START = {"và", "nhưng", "hoặc", "tuy", "cho", "vì", "nếu", "còn", "đồng", "chẳng", "hay", "để", "khi", "mà", "nên"}
+NO_END = {unicodedata.normalize("NFC", w).lower() for w in LANG.get("noEnd", [])}
+GOOD_START = {unicodedata.normalize("NFC", w).lower() for w in LANG.get("goodStart", [])}
 MIN_WORDS, MAX_WORDS, MAX_CHARS = 3, 7, 30
 
-# Vietnamese words are often two syllables ("dạ dày", "dinh dưỡng"); captions hold one syllable
+# In some languages (Vietnamese) a word is often two syllables, and captions hold one syllable
 # per token. Syllable pairs that keep occurring together across the whole livestream are
 # treated as one word, so a line never breaks between them.
 import math
@@ -128,9 +134,7 @@ _uni, _bi = Counter(_syl), Counter(zip(_syl, _syl[1:]))
 _N = len(_syl)
 
 # Common two-syllable words the statistics above miss (too rare, or first syllable too common).
-COMPOUNDS = {("đa", "số"), ("hiện", "tượng"), ("đau", "đầu"), ("đau", "nhức"), ("có", "thể"), ("đau", "khớp"),
-             ("cơ", "thể"), ("sức", "khỏe"), ("vấn", "đề"), ("bổ", "sung"), ("chúng", "ta"), ("người", "ta"),
-             ("quen", "thuộc"), ("chế", "phẩm"), ("tóm", "lại"), ("bài", "đăng"), ("mặt", "trời"), ("tế", "bào"), ("ung", "thư")}
+COMPOUNDS = phrases("compounds")
 
 def cohesion(a, b):
     a, b = norm(a), norm(b)
@@ -350,6 +354,7 @@ for q in spec:
         "segments": [[round(s, 3), round(e, 3)] for s, e in ranges],  # source seconds shown, in order
         **({"presenter": q["presenter"]} if "presenter" in q else {}),
         **({"style": q["style"]} if q.get("style") else {}),
+        **{k: q[k] for k in ("track", "sfx") if k in q},  # resolved music and sound files (short.py)
     }
     raw = sum(e - s for s, e in qparts)
     print(q["id"], f"{raw:.0f}s -> {total:.0f}s, {len(ranges)} ranges, {len(cuts)} cuts, {W}x{H} {MODE}", flush=True)

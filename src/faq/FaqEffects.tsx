@@ -4,12 +4,13 @@ import { AbsoluteFill, Sequence } from "remotion";
 import { Captions } from "./Captions";
 import { BANNER_EFFECTS, CAPTION_EFFECTS, type BannerEffectName, type CaptionEffectName } from "./effects";
 import { fontFamily } from "./font";
+import { SETTINGS } from "./settings";
 
 /**
  * Studio-only gallery: every banner effect and caption effect side by side on the same sample
  * text, so the user can pick names for a clip's edit.json (faq-shorts skill). Scrub or loop it in Studio.
  */
-const WORDS = ["bữa", "ăn", "cân", "đối", "lành", "mạnh"];
+const WORDS = SETTINGS.gallerySample.caption.split(" ");
 const SAMPLE: Caption[] = WORDS.map((w, i) => ({
   text: " " + w,
   startMs: 1000 + i * 380,
@@ -32,7 +33,7 @@ const ScaledBanner: React.FC<{ name: BannerEffectName }> = ({ name }) => {
   const Banner = BANNER_EFFECTS[name].component;
   return (
     <AbsoluteFill style={{ transform: "scale(0.85) translateY(-130px)" }}>
-      <Banner lines={["TẾ BÀO UNG THƯ", "PHÁT TRIỂN NHỜ ĐƯỜNG"]} at="top" />
+      <Banner lines={SETTINGS.gallerySample.banner} at="top" />
     </AbsoluteFill>
   );
 };

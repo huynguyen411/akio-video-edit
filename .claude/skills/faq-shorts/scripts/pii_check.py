@@ -8,6 +8,10 @@ faster-whisper on the CPU. Set TX_BACKEND=cpu to force the CPU path.
 """
 import json, sys, glob, os, re, platform, unicodedata
 
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_cfg = json.load(open(os.path.join(SKILL, "config.json"), encoding="utf-8"))
+LANGUAGE = json.load(open(os.path.join(SKILL, "languages", f"{_cfg['language']}.json"), encoding="utf-8")).get("whisper")
+
 _nd = json.load(open(sys.argv[1], encoding="utf-8"))
 NAMES = sorted({unicodedata.normalize("NFC", n).lower() for n in _nd.get("blank", []) + _nd.get("check", [])})
 
@@ -26,7 +30,7 @@ if use_mlx():
     import mlx_whisper
 
     def transcribe(f):
-        r = mlx_whisper.transcribe(f, path_or_hf_repo="mlx-community/whisper-large-v3-turbo", language="vi",
+        r = mlx_whisper.transcribe(f, path_or_hf_repo="mlx-community/whisper-large-v3-turbo", language=LANGUAGE,
                                    condition_on_previous_text=False, verbose=None)
         return [(s["start"], s["text"]) for s in r["segments"]]
 else:
@@ -34,7 +38,7 @@ else:
     m = WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=16)
 
     def transcribe(f):
-        segs, _ = m.transcribe(f, language="vi", vad_filter=True)
+        segs, _ = m.transcribe(f, language=LANGUAGE, vad_filter=True)
         return [(s.start, s.text) for s in segs]
 
 

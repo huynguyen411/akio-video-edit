@@ -1,4 +1,6 @@
 import type { Caption } from "@remotion/captions";
+import type { MusicTrack } from "./music";
+import type { SfxName } from "./sfx";
 import type { ClipStyle } from "./styles";
 
 /** One photo tile on a slide; it pops in while the point is being said. */
@@ -64,6 +66,10 @@ export type FaqClipProps = {
   presenter?: Presenter | null;
   /** Music and text effects; see src/faq/styles.ts. */
   style: ClipStyle;
+  /** The chosen music's file and level, resolved by the skill's short.py. */
+  track?: MusicTrack | null;
+  /** Sound effects replaced by files in the skill's assets/sfx/, resolved by short.py. */
+  sfx?: Partial<Record<SfxName, string>>;
 };
 
 export type FaqClipEntry = Omit<FaqClipProps, "cutaways" | "style"> & {

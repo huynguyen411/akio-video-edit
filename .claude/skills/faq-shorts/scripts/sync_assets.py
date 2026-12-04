@@ -3,21 +3,24 @@
 usage: python -I -X utf8 .claude/skills/faq-shorts/scripts/sync_assets.py [assets_dir]
   (default assets_dir: .claude/skills/faq-shorts/assets)
 
-music/  -> public/faq/music/<name>.mp3   (normalised to -14 LUFS)
-sfx/    -> public/faq/sfx/<name>.<ext>
-broll/  -> asset/faq/broll/<name>.<ext>  (raw; trim per cutaway, see the skill)
-images/ -> public/faq/images/<name>.jpg  (max 1080 px wide)
-Writes src/faq/library.generated.json. Files already up to date are skipped.
+music/  -> public/<media>/music/<name>.mp3   (normalised to -14 LUFS)
+sfx/    -> public/<media>/sfx/<name>.<ext>
+broll/  -> <sharedBroll>/<name>.<ext>        (raw; trim per cutaway, see the skill)
+images/ -> public/<media>/images/<name>.jpg  (max 1080 px wide)
+<media> and <sharedBroll> come from the skill's config.json. Files already up to date are skipped.
+Prints what is available (music with credit and mood, sfx, shared B-roll, photos) for choosing.
 """
 import json, os, re, shutil, subprocess, sys
 
-ROOT = sys.argv[1] if len(sys.argv) > 1 else ".claude/skills/faq-shorts/assets"
-OUT = "src/faq/library.generated.json"
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = sys.argv[1] if len(sys.argv) > 1 else os.path.relpath(os.path.join(SKILL, "assets"))
+config = json.load(open(os.path.join(SKILL, "config.json"), encoding="utf-8"))
+PUB = f"public/{config['media']}"
 KINDS = {
-    "music": ({".mp3", ".wav", ".m4a", ".ogg", ".flac"}, "public/faq/music"),
-    "sfx": ({".wav", ".mp3", ".ogg"}, "public/faq/sfx"),
-    "broll": ({".mp4", ".mov", ".m4v", ".webm"}, "asset/faq/broll"),
-    "images": ({".jpg", ".jpeg", ".png", ".webp"}, "public/faq/images"),
+    "music": ({".mp3", ".wav", ".m4a", ".ogg", ".flac"}, f"{PUB}/music"),
+    "sfx": ({".wav", ".mp3", ".ogg"}, f"{PUB}/sfx"),
+    "broll": ({".mp4", ".mov", ".m4v", ".webm"}, config["sharedBroll"]),
+    "images": ({".jpg", ".jpeg", ".png", ".webp"}, f"{PUB}/images"),
 }
 
 
@@ -80,16 +83,16 @@ for kind, (exts, dest) in KINDS.items():
 # before anything new is searched for. "ready" B-roll is already trimmed for a cutaway.
 names = lambda d, exts: sorted({os.path.splitext(f)[0] for f in os.listdir(d)
                                 if not f.startswith(".") and os.path.splitext(f)[1].lower() in exts}) if os.path.isdir(d) else []
-library["broll"] = names("asset/faq/broll", KINDS["broll"][0])
-library["brollReady"] = names("public/faq/broll", KINDS["broll"][0])
-library["images"] = names("public/faq/images", {".jpg"})
+library["broll"] = names(config["sharedBroll"], KINDS["broll"][0])
+library["brollReady"] = names(f"{PUB}/broll", KINDS["broll"][0])
+library["images"] = names(f"{PUB}/images", {".jpg"})
 
-config = json.load(open(os.path.join(ROOT, "..", "config.json"), encoding="utf-8"))
-library["defaults"] = config["defaults"]
-if library["defaults"]["music"] not in library["music"] and library["defaults"]["music"] != "none":
-    sys.exit(f"config.json default music {library['defaults']['music']!r} is not in assets/music/")
+default = config["defaults"]["music"]
+if default not in library["music"] and default != "none":
+    sys.exit(f"config.json default music {default!r} is not in assets/music/")
 
-json.dump(library, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-print(f"{OUT}: {len(library['music'])} music, {len(library['sfx'])} sfx, "
-      f"{len(library['broll'])} broll ({len(library['brollReady'])} trimmed), {len(library['images'])} images; "
-      f"defaults={library['defaults']}")
+for name, m in library["music"].items():
+    print(f"music   {name:<20} {m['mood']:<40} {m['credit']}")
+print(f"sfx     {', '.join(library['sfx']) or '(none: built-in whoosh, pop, ding, page-turn)'}")
+print(f"broll   {len(library['broll'])} raw in {config['sharedBroll']}, {len(library['brollReady'])} trimmed in {PUB}/broll")
+print(f"images  {len(library['images'])} in {PUB}/images")

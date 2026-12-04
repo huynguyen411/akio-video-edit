@@ -12,10 +12,11 @@ import {
 import { Captions } from "./Captions";
 import { fontFamily } from "./font";
 import { useLayout } from "./layout";
+import { SETTINGS } from "./settings";
 import { CutawayView } from "./Cutaway";
 import { QuestionHeader } from "./QuestionHeader";
 import { musicFor } from "./music";
-import { SFX } from "./sfx";
+import { sfxFor } from "./sfx";
 import type { Cutaway, FaqClipProps, Presenter } from "./types";
 
 const PUNCH = 1.04; // zoom of the "tight" shots
@@ -68,8 +69,8 @@ const ProgressBar: React.FC = () => {
   );
 };
 
-/** The livestream's speaker; clips from other videos set their own `presenter` in the spec. */
-const DEFAULT_PRESENTER: Presenter = { name: "BS. Lê Quang Hào", role: "Tư vấn dinh dưỡng" };
+/** Name tag when a clip doesn't set its own: the faq-shorts skill's config.json -> presenter. */
+const DEFAULT_PRESENTER: Presenter | null = SETTINGS.presenter;
 
 const PresenterTag: React.FC<{ presenter: Presenter }> = ({ presenter }) => {
   const frame = useCurrentFrame();
@@ -143,8 +144,9 @@ const useHeaderOpacity = (cutaways: Cutaway[]) => {
   return 1 - covered;
 };
 
-export const FaqShort: React.FC<FaqClipProps> = ({ title, src, cuts, captions, pageStarts, cutaways, style, presenter = DEFAULT_PRESENTER }) => {
-  const music = musicFor(style.music);
+export const FaqShort: React.FC<FaqClipProps> = ({ title, src, cuts, captions, pageStarts, cutaways, style, track, sfx, presenter = DEFAULT_PRESENTER }) => {
+  const music = musicFor(style.music, track);
+  const SFX = sfxFor(sfx);
   const zoom = useZoom(cuts);
   const headerOpacity = useHeaderOpacity(cutaways);
   const { fps, durationInFrames } = useVideoConfig();
@@ -178,7 +180,7 @@ export const FaqShort: React.FC<FaqClipProps> = ({ title, src, cuts, captions, p
         const name = c.kind === "broll" ? c.banner.join(" ") : c.title;
         return to > from ? (
           <Sequence key={i} name={name} from={from} durationInFrames={to - from} premountFor={fps}>
-            <CutawayView cutaway={c} banner={style.banner} />
+            <CutawayView cutaway={c} banner={style.banner} sfx={SFX} />
           </Sequence>
         ) : null;
       })}

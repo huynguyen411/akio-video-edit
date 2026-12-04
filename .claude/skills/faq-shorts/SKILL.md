@@ -37,6 +37,18 @@ Flow: **make the edit folder → ask the choices → cut → B-roll in (user's f
 
 `asset/` and `public/faq/clips` may be symlinks to an external drive; don't create, remove or re-point them. If one is a broken link, the drive isn't mounted: ask the user.
 
+## Settings (no show details in the code)
+The scripts and the Remotion code are generic; everything specific to this show lives in the skill. The Remotion code reads `config.json` directly (`src/faq/settings.ts`), so a change takes effect at once:
+
+| Setting | Where |
+|---|---|
+| Default name tag (`presenter`), media folder under `public/` (`media`), shared B-roll folder (`sharedBroll`), language (`language`), suggested style (`defaults`), effects-gallery text (`gallerySample`), stock limits | `$K/config.json` |
+| Caption rules per language: filler words, line-break words, two-syllable words, Whisper language | `$K/languages/<language>.json` |
+| Caption spelling fixes | `$K/fixes.json` |
+| Music, SFX, shared B-roll and photos | `$K/assets/` → prepared into `public/<media>/` by `sync_assets.py` |
+
+For another presenter, change `presenter`. For another language, copy `languages/vi.json` to `languages/<code>.json`, fill in its lists and set `language`. Never put these values back into the code.
+
 ## Hard rules
 - **No customer PII, ever.** Viewer names live only in the git-ignored `asset/<name>/resources/names.json`. Never in titles, headlines, `fixes.json`, `cutaways.ts`, commits or chat — report "a viewer name at 12.3 s", never the name.
 - **Ask, don't assume** the choices in step 2. Defaults in `config.json` are only what you suggest first.
@@ -54,7 +66,7 @@ python3 -I -X utf8 $K/scripts/short.py init <id>
 Tell the user the folder and that they can drop their own B-roll videos and photos into `…/shorts/<id>/broll/` at any time.
 
 ### 2. Ask the choices (AskUserQuestion), then write them into `edit.json`
-Before asking, read the live options: run `sync_assets.py`, then `src/faq/library.generated.json` (music) and `src/faq/effects/index.ts` (caption and headline effects). Offer to open the `FaqEffects` composition in Studio so the user can see every effect playing.
+Before asking, read the live options: run `sync_assets.py` (it prints the music tracks with mood and credit, sound effects, shared B-roll and photos), then read `src/faq/effects/index.ts` (caption and headline effects). Offer to open the `FaqEffects` composition in Studio so the user can see every effect playing.
 
 First question set:
 1. **Ratio** — `9:16` (TikTok/Reels/Shorts), `4:5` (feed), `1:1` (square), `16:9` (YouTube).

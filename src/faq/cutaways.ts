@@ -1,8 +1,12 @@
+import { SETTINGS } from "./settings";
 import type { Cutaway } from "./types";
 
-/** Shared library: trimmed B-roll in public/faq/broll, photos in public/faq/images. */
-const broll = (name: string) => `faq/broll/${name}.mp4`;
-const img = (name: string) => `faq/images/${name}.jpg`;
+/** Media folder under public/ (the faq-shorts skill's config.json -> media). */
+const M = SETTINGS.media;
+
+/** Shared library: trimmed B-roll in public/<media>/broll, photos in public/<media>/images. */
+const broll = (name: string) => `${M}/broll/${name}.mp4`;
+const img = (name: string) => `${M}/images/${name}.jpg`;
 
 /**
  * One clip's own media, prepared by the skill's `short.py media <id>` from the files in
@@ -10,8 +14,8 @@ const img = (name: string) => `faq/images/${name}.jpg`;
  * or `m.photo("dau-phu")` as a cutaway `src` (or a slide item's `image`).
  */
 export const own = (id: string) => ({
-  video: (name: string) => `faq/clips/${id}/broll/${name}.mp4`,
-  photo: (name: string) => `faq/clips/${id}/images/${name}.jpg`,
+  video: (name: string) => `${M}/clips/${id}/broll/${name}.mp4`,
+  photo: (name: string) => `${M}/clips/${id}/images/${name}.jpg`,
 });
 
 /**
