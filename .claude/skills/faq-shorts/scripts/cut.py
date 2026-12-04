@@ -1,36 +1,69 @@
-"""Cut each Q&A out of the original into a vertical, pause-trimmed clip + caption data.
+"""Turn a question video into a pause-trimmed, framed talking-head clip + caption data.
 
-usage: python cut.py <original.mp4> <transcript.json> <spec.json> <public_dir> <clips_json_out> [only_id]
-spec: [{"id": "FaqQ01", "title": [...], "parts": [[s, e], ...],
-        "cropX": optional left edge of the shown area in a 1080-tall landscape frame (default: centred),
-        "presenter": optional {"name": ..., "role": ...} or null for no name tag}]
-Landscape sources get the framed layout (sharp crop under the header over a blurred copy);
-portrait sources fill the 9:16 frame.
+usage: python -I -X utf8 cut.py <video> <transcript.json> <spec.json> <public_dir> <clips.json> [ID ...]
+                                [--ratio 9:16] [--fixes fixes.json] [--names names.json] [--stats transcript.json]
+
+Normally run through short.py (one question video from the faq-single skill); it can also cut
+straight from a whole livestream with a multi-question spec, as the first FAQ clips were.
+spec: [{"id": "Faq2711Q03", "title": [...], "parts": [[s, e], ...],
+        "cropX": optional left edge of the shown area, in a 1080-tall copy of the source (default: centred),
+        "cropY": optional 0..1, where the crop sits vertically when the source is cut top/bottom (default 0.3),
+        "fit": optional "fill" | "pillar" | "framed" to override the automatic choice below,
+        "remove": optional [[s, e], ...] source seconds to leave out (repeats, slips) - short.py trim writes these,
+        "presenter": optional {"name": ..., "role": ...} or null for no name tag,
+        "style": optional {"music", "banner", "caption"} passed through to clips.json}]
+--ratio 9:16 | 4:5 | 1:1 | 16:9 sets the output frame. How the source fills it:
+  fill    the source covers the frame (cropped to fit)            - most cases
+  framed  landscape source in 9:16: a wide crop under the header over a blurred copy
+  pillar  a source under half the frame's width-to-height (portrait in 16:9): centred over a blurred copy
+--fixes   caption spelling fixes (default: the skill's fixes.json)
+--names   {"blank": [...]} names blanked out of captions (default: names.json next to the transcript)
+--stats   transcript used to learn which syllables form words for line breaks (default: the
+          transcript itself; pass the whole livestream's for better breaks)
+The clip goes to <public_dir>/<id>.mp4; its entry (captions, cuts, size, ...) is merged into <clips.json>.
 """
-import json, subprocess, sys, os, re, unicodedata
+import argparse, json, subprocess, sys, os, re, tempfile, unicodedata
+
+RATIOS = {"9:16": (1080, 1920), "4:5": (1080, 1350), "1:1": (1080, 1080), "16:9": (1920, 1080)}
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+ap = argparse.ArgumentParser(usage=__doc__)
+ap.add_argument("video")
+ap.add_argument("transcript")
+ap.add_argument("spec")
+ap.add_argument("public_dir")
+ap.add_argument("clips_json")
+ap.add_argument("ids", nargs="*")
+ap.add_argument("--ratio", default="9:16", choices=RATIOS)
+ap.add_argument("--fixes", default=os.path.join(SKILL, "fixes.json"))
+ap.add_argument("--names")
+ap.add_argument("--stats")
+a = ap.parse_intermixed_args()
 
 FPS = 30
 GAP = 0.55      # pauses longer than this are cut out
 PAD = 0.14      # keep this much air around speech
-CROP_W = 820          # width of the source area shown (1080 tall); wider = more zoomed out
-TOP = 330             # y where the footage starts in the 1080x1920 frame, below the question header
-FG_H = round(1080 * 1080 / CROP_W / 2) * 2  # footage height once scaled to 1080 wide
+W, H = RATIOS[a.ratio]
+CROP_W = 820          # framed layout: width of the source area shown (1080 tall); wider = more zoomed out
+TOP = 330             # framed layout: y where the footage starts, below the question header
+FG_H = round(W * 1080 / CROP_W / 2) * 2  # framed layout: footage height once scaled to full width
 
-src, tx_path, spec_path, public_dir, out_json = sys.argv[1:6]
-only = sys.argv[6] if len(sys.argv) > 6 else None
+src, tx_path, spec_path, public_dir, out_json = a.video, a.transcript, a.spec, a.public_dir, a.clips_json
+os.makedirs(public_dir, exist_ok=True)
 tx = json.load(open(tx_path, encoding="utf-8"))
 SRC_W, SRC_H = map(int, subprocess.run(
     ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", src],
     capture_output=True, text=True, check=True).stdout.strip().split(",")[:2])
-PORTRAIT = SRC_H > SRC_W
-SCALED_W = round(SRC_W * 1080 / SRC_H / 2) * 2  # width once a landscape source is scaled to 1080 tall
+SCALED_W = round(SRC_W * 1080 / SRC_H / 2) * 2  # width once the source is scaled to 1080 tall
+SRC_AR, OUT_AR = SRC_W / SRC_H, W / H
+AUTO_MODE = "framed" if SRC_AR > 1.2 and H / W > 1.6 else "pillar" if SRC_AR < OUT_AR * 0.5 else "fill"
 spec = json.load(open(spec_path, encoding="utf-8"))
 words_all = sorted((w for s in tx["segments"] for w in s["words"]), key=lambda w: w["s"])
-FIXES = json.load(open(os.path.join(os.path.dirname(spec_path), "fixes.json"), encoding="utf-8"))
+FIXES = json.load(open(a.fixes, encoding="utf-8"))
 # Names to blank out of captions are customer PII, so they stay in a git-ignored file next to the transcript.
-NAMES_PATH = os.path.join(os.path.dirname(tx_path), "names.json")
+NAMES_PATH = a.names or os.path.join(os.path.dirname(tx_path), "names.json")
 if os.path.exists(NAMES_PATH):
-    FIXES.update({n: "" for n in json.load(open(NAMES_PATH, encoding="utf-8"))["blank"]})
+    FIXES.update({n: "" for n in json.load(open(NAMES_PATH, encoding="utf-8")).get("blank", [])})
 FIXES = {tuple(unicodedata.normalize("NFC", k).lower().split()): v for k, v in FIXES.items()}
 MAXN = max(len(k) for k in FIXES)
 
@@ -66,7 +99,7 @@ def drop_fillers(words):
             # "cái" is a real pronoun before đó/đấy/này/kia/gì ("những cái đó"), so keep it there.
             if key == ("cái",) and i + 1 < len(words) and norm(words[i + 1]["w"]) in {"đó", "đấy", "này", "kia", "gì"}:
                 continue
-            if key in FILLERS:
+            if len(key) == n and key in FILLERS:
                 tail = re.search(r"[.,?!…]+$", words[i + n - 1]["w"].strip())
                 if tail and out and not re.search(r"[.,?!…]$", out[-1]["w"].strip()):  # keep sentence end
                     out[-1] = {**out[-1], "w": out[-1]["w"].rstrip() + tail[0]}
@@ -89,7 +122,8 @@ MIN_WORDS, MAX_WORDS, MAX_CHARS = 3, 7, 30
 # treated as one word, so a line never breaks between them.
 import math
 from collections import Counter
-_syl = [norm(w["w"]) for w in words_all]
+_stats = json.load(open(a.stats, encoding="utf-8")) if a.stats else tx
+_syl = [norm(w["w"]) for seg in _stats["segments"] for w in seg["words"]]
 _uni, _bi = Counter(_syl), Counter(zip(_syl, _syl[1:]))
 _N = len(_syl)
 
@@ -152,11 +186,22 @@ def xfade_len(ranges, i):
     return max(1 / FPS, min(DISSOLVE, round((gap - 1 / FPS) * FPS) / FPS))
 
 for q in spec:
-    if only and q["id"] != only:
+    if a.ids and q["id"] not in a.ids:
         continue
+    qparts = []
+    for ps, pe in q["parts"]:  # parts minus the removed spans
+        for rs, re_ in sorted(q.get("remove", [])):
+            if re_ <= ps or rs >= pe:
+                continue
+            if rs > ps:
+                qparts.append([ps, rs])
+            ps = max(ps, re_)
+        if pe > ps:
+            qparts.append([ps, pe])
     ranges, words = [], []
-    for ps, pe in q["parts"]:
+    for ps, pe in qparts:
         pw = [w for w in words_all if w["s"] >= ps - 0.05 and w["e"] <= pe + 0.15]
+        pw = [w for w in pw if not any(rs <= (w["s"] + w["e"]) / 2 <= re_ for rs, re_ in q.get("remove", []))]
         words += pw
         part_ranges = []
         for w in pw:
@@ -215,7 +260,7 @@ for q in spec:
             if offsets[i][0] - offsets[i - 1][1] > 0.9]
 
     shift = max(0.0, ranges[0][0] - 2)
-    crop_x = min(max(0, q.get("cropX", (SCALED_W - CROP_W) // 2)), max(0, SCALED_W - CROP_W))
+    MODE = q.get("fit") or AUTO_MODE
     parts, alabels = [], []
     for i, (s, e) in enumerate(ranges):
         d = e - s
@@ -237,22 +282,34 @@ for q in spec:
     if len(ranges) == 1:
         parts.append("[v0]null[vc]")
     parts.append(f"{''.join(alabels)}concat=n={len(ranges)}:v=0:a=1[ac]")
-    # The footage (a wider-than-9:16 crop, scaled to full width) sits below the header; the rest
-    # of the frame is a blurred, slightly dimmed copy of the same shot, and the footage's top and
-    # bottom edges are feathered into it.
-    if PORTRAIT:
-        # Already vertical: fill the frame. The question header then sits over the top of the shot.
-        parts.append(f"[vc]fps={FPS},scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,format=yuv420p,setsar=1[vo]")
-    else:
+    if MODE == "framed":
+        # A wider-than-9:16 crop, scaled to full width, sits below the header; the rest of the frame
+        # is a blurred, slightly dimmed copy of the same shot, and the footage's edges are feathered into it.
+        crop_x = min(max(0, q.get("cropX", (SCALED_W - CROP_W) // 2)), max(0, SCALED_W - CROP_W))
         parts.append(f"[vc]fps={FPS},scale=-2:1080,crop={CROP_W}:1080:{crop_x}:0,split[vf][vb]")
-        parts.append("[vb]scale=-2:1920,crop=1080:1920,boxblur=28:2,eq=brightness=-0.03:saturation=0.85[bg]")
-        parts.append(f"[vf]scale=1080:{FG_H}:flags=lanczos,format=yuva420p[fgs]")
-        parts.append(f"[1:v]format=gray,geq=lum='255*min(1\,min(Y/140\,(H-1-Y)/110))'[mask]")
+        parts.append(f"[vb]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:2,eq=brightness=-0.03:saturation=0.85[bg]")
+        parts.append(f"[vf]scale={W}:{FG_H}:flags=lanczos,format=yuva420p[fgs]")
+        parts.append(f"[1:v]format=gray,geq=lum='255*min(1\\,min(Y/140\\,(H-1-Y)/110))'[mask]")
         parts.append("[fgs][mask]alphamerge[fa]")
         parts.append(f"[bg][fa]overlay=0:{TOP}:shortest=1,format=yuv420p,setsar=1[vo]")
+    elif MODE == "pillar":
+        # Much narrower than the frame: the whole shot, full height, centred over a blurred copy.
+        parts.append(f"[vc]fps={FPS},split[vf][vb]")
+        parts.append(f"[vb]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:2,eq=brightness=-0.03:saturation=0.85[bg]")
+        parts.append(f"[vf]scale=-2:{H}:flags=lanczos[fg]")
+        parts.append("[bg][fg]overlay=(W-w)/2:0,format=yuv420p,setsar=1[vo]")
+    else:
+        # Cover the frame. Crop sideways at cropX (or centred), and top/bottom at cropY (0 = top).
+        k = max(W / SRC_W, H / SRC_H)
+        sw, sh = round(SRC_W * k / 2) * 2, round(SRC_H * k / 2) * 2
+        x = q["cropX"] * sh / 1080 if "cropX" in q else (sw - W) / 2
+        y = (sh - H) * q.get("cropY", 0.3)
+        x, y = int(min(max(0, x), sw - W)), int(min(max(0, y), sh - H))
+        parts.append(f"[vc]fps={FPS},scale={sw}:{sh}:flags=lanczos,crop={W}:{H}:{x}:{y},format=yuv420p,setsar=1[vo]")
     parts.append("[ac]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[ao]")
-    fc_path = os.path.join(os.path.dirname(spec_path), f".{q['id']}.ffgraph")
-    open(fc_path, "w").write(";\n".join(parts))
+    fd, fc_path = tempfile.mkstemp(suffix=".ffgraph")
+    with os.fdopen(fd, "w") as fh:
+        fh.write(";\n".join(parts))
 
     m = re.fullmatch(r"FaqQ(\d\d)", q["id"])
     fname = f"q{m[1]}.mp4" if m else re.sub(r"[^a-z0-9]+", "-", q["id"].lower()).strip("-") + ".mp4"
@@ -260,10 +317,17 @@ for q in spec:
     if os.environ.get("CAPTIONS_ONLY"):
         pass  # keep the existing mp4, only regenerate caption data
     else:
+      # On a Mac, decode and encode on the GPU (VideoToolbox) by default: ~4x faster than libx264.
+      # VideoToolbox ignores CRF, so it gets a fixed bitrate high enough for an intermediate clip.
+      # CUT_CPU=1 forces the libx264 software encode.
+      gpu = sys.platform == "darwin" and not os.environ.get("CUT_CPU")
+      venc = (["-c:v", "h264_videotoolbox", "-b:v", "12M", "-pix_fmt", "yuv420p"] if gpu
+              else ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"])
       subprocess.run([
-        "ffmpeg", "-v", "error", "-y", "-ss", f"{shift:.3f}", "-to", f"{ranges[-1][1] + 1:.3f}", "-i", src, *([] if PORTRAIT else ["-f", "lavfi", "-i", f"color=white:s=1080x{FG_H}:r={FPS}"]),
+        "ffmpeg", "-v", "error", "-y", *(["-hwaccel", "videotoolbox"] if gpu else []),
+        "-ss", f"{shift:.3f}", "-to", f"{ranges[-1][1] + 1:.3f}", "-i", src, *(["-f", "lavfi", "-i", f"color=white:s={W}x{FG_H}:r={FPS}"] if MODE == "framed" else []),
         "-/filter_complex", fc_path, "-map", "[vo]", "-map", "[ao]",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+        *venc,
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_mp4,
     ], check=True)
     os.remove(fc_path)
@@ -277,14 +341,18 @@ for q in spec:
     existing[q["id"]] = {
         "id": q["id"],
         "title": q["title"],
-        "src": f"faq/clips/{fname}",
+        "src": os.path.relpath(out_mp4, "public"),
+        "width": W,
+        "height": H,
         "durationInFrames": int(total * FPS) - 1,
         "cuts": cuts,
         "captions": captions,
         "pageStarts": page_starts(captions),
+        "segments": [[round(s, 3), round(e, 3)] for s, e in ranges],  # source seconds shown, in order
         **({"presenter": q["presenter"]} if "presenter" in q else {}),
+        **({"style": q["style"]} if q.get("style") else {}),
     }
-    raw = sum(e - s for s, e in q["parts"])
-    print(q["id"], f"{raw:.0f}s -> {total:.0f}s, {len(ranges)} ranges, {len(cuts)} cuts", flush=True)
+    raw = sum(e - s for s, e in qparts)
+    print(q["id"], f"{raw:.0f}s -> {total:.0f}s, {len(ranges)} ranges, {len(cuts)} cuts, {W}x{H} {MODE}", flush=True)
 
 json.dump(sorted(existing.values(), key=lambda c: c["id"]), open(out_json, "w", encoding="utf-8"), ensure_ascii=False, indent=1)

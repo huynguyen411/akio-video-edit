@@ -1,6 +1,8 @@
 # FAQ shorts asset library
 
-Drop your own files here and run the sync; they then show up as choices for every clip.
+Drop files here that every clip may use (music, sound effects, shared B-roll and photos) and run the
+sync; they then show up as choices. B-roll and photos for **one** clip go in that clip's own folder,
+`asset/<name>/shorts/<id>/broll/` (see the skill).
 
 ```
 assets/
@@ -13,7 +15,7 @@ assets/
 Then:
 
 ```
-python -I -X utf8 scripts/faq/sync_assets.py
+python3 -I -X utf8 .claude/skills/faq-shorts/scripts/sync_assets.py
 ```
 
 The sync normalises music to -14 LUFS, converts images to ~1080 px JPEG, copies everything into

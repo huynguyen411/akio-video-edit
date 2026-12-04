@@ -1,6 +1,6 @@
 """Turn the faq-shorts skill's asset folder into choices the videos can use.
 
-usage: python -I -X utf8 scripts/faq/sync_assets.py [assets_dir]
+usage: python -I -X utf8 .claude/skills/faq-shorts/scripts/sync_assets.py [assets_dir]
   (default assets_dir: .claude/skills/faq-shorts/assets)
 
 music/  -> public/faq/music/<name>.mp3   (normalised to -14 LUFS)
@@ -44,7 +44,7 @@ for kind, (exts, dest) in KINDS.items():
     os.makedirs(dest, exist_ok=True)
     for f in sorted(os.listdir(folder)):
         base, ext = os.path.splitext(f)
-        if ext.lower() not in exts:
+        if f.startswith(".") or ext.lower() not in exts:  # skips macOS ._ sidecar files on exFAT
             continue
         src, name = os.path.join(folder, f), slug(base)
         if kind == "music":
@@ -79,7 +79,7 @@ for kind, (exts, dest) in KINDS.items():
 # Everything already in the project counts too (earlier stock downloads), so it is reused
 # before anything new is searched for. "ready" B-roll is already trimmed for a cutaway.
 names = lambda d, exts: sorted({os.path.splitext(f)[0] for f in os.listdir(d)
-                                if os.path.splitext(f)[1].lower() in exts}) if os.path.isdir(d) else []
+                                if not f.startswith(".") and os.path.splitext(f)[1].lower() in exts}) if os.path.isdir(d) else []
 library["broll"] = names("asset/faq/broll", KINDS["broll"][0])
 library["brollReady"] = names("public/faq/broll", KINDS["broll"][0])
 library["images"] = names("public/faq/images", {".jpg"})

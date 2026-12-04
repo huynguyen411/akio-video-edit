@@ -1,6 +1,6 @@
 """Find the downloadable file and size for Pexels videos / photos, without downloading them.
 
-usage: python -I scripts/faq/pexels_resolve.py v:6942132 v:39693220 p:8633662 ...
+usage: python -I .claude/skills/faq-shorts/scripts/pexels_resolve.py v:6942132 v:39693220 p:8633662 ...
 Prints "kind id url bytes" per item, for the approval list. Nothing is saved.
 Videos: the site's /download/video/<id>/ redirect names the file (newer videos don't follow
 the old {id}-hd_1080_1920_{fps}fps.mp4 pattern); falls back to probing that pattern.

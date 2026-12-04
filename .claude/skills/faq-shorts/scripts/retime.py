@@ -1,8 +1,8 @@
 """Keep hand-timed cutaways in sync when a clip is re-cut and its timing shifts.
 
 usage:
-  python retime.py save  FaqQ03 <snapshot.json>   # before re-cutting: snapshot the clip's captions
-  python retime.py apply FaqQ03 <snapshot.json>   # after re-cutting: shift every from/to/at in cutaways.ts
+  python -I -X utf8 .claude/skills/faq-shorts/scripts/retime.py save  FaqQ03 <snapshot.json>   # before re-cutting: snapshot the clip's captions
+  python -I -X utf8 .claude/skills/faq-shorts/scripts/retime.py apply FaqQ03 <snapshot.json>   # after re-cutting: shift every from/to/at in cutaways.ts
 
 Each time is moved by the same amount as the nearest spoken word at or before it, so a cutaway
 still starts on the word it was placed on. The caption words must be unchanged between the two
