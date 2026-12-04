@@ -43,7 +43,7 @@ Flow: **make the edit folder → ask the choices → cut → B-roll in (user's f
 - **Downloads need the user's yes in chat**, as one batch (file, source, licence, size). Choosing "download" in step 2 is not that yes.
 - **Never render before the user has reviewed the preview** and said to render. Every change after that goes back to preview first.
 - **Always use the GPU** (VideoToolbox / MLX); fall back to the CPU only when the GPU path fails, and say so.
-- Commit only when the user asks.
+- Commit only when the user asks. `asset/`, `public/` and `scripts/` are git-ignored: media, clips, photos and specs stay local.
 
 ## Workflow
 

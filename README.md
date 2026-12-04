@@ -31,7 +31,7 @@ src/                  # compositions, registered in src/Root.tsx
 <Video src={staticFile("faq/footage.mp4")} />
 ```
 
-**Git:** `asset/`, `out/` and large media in `public/` (`.mp4`, `.mov`, `.mp3`, `.wav`) are ignored, so video files never get committed. Back them up separately.
+**Git:** `asset/`, `out/`, `public/` and `scripts/` are ignored, so media, photos and per-livestream specs never get committed. Back them up separately.
 
 **Adding a new video:**
 
@@ -44,13 +44,12 @@ src/                  # compositions, registered in src/Root.tsx
 
 The livestream in `asset/faq/original/` is split into one vertical (1080×1920) short per question, styled after `asset/faq/reference/`: red "?" badge + question on white pills, the doctor framed below it, word-by-word captions, pause-trimmed jump cuts with alternating punch-in zoom, a name tag and a progress bar.
 
-Pipeline (Python 3 + `faster-whisper`, ffmpeg on PATH):
+Two Claude Code skills do the work (Python 3, ffmpeg on PATH; Whisper runs on the GPU):
 
-1. **Transcribe** (CPU, ~1h): `python scripts/faq/tx.py audio.wav asset/faq/resources/transcript.json large-v3-turbo` (extract `audio.wav` first with `ffmpeg -i asset/faq/original/Original.mp4 -vn -ac 1 -ar 16000 audio.wav`).
-2. **Pick the questions** in `scripts/faq/spec.json`: an id, the on-screen title lines, and the `parts` (source seconds) to keep. Parts deliberately skip the host reading out viewers' names and off-topic digressions — never include customer names.
-3. **Cut**: `python scripts/faq/cut.py asset/faq/original/Original.mp4 asset/faq/resources/transcript.json scripts/faq/spec.json public/faq/clips src/faq/clips.json [FaqQ04]` crops to 9:16, removes pauses, normalises loudness and writes captions (with the spelling fixes in `scripts/faq/fixes.json`) into `src/faq/clips.json`. Set `CAPTIONS_ONLY=1` to regenerate captions without re-encoding.
-4. **Check for names**: `python scripts/faq/pii_check.py public/faq/clips asset/faq/resources/names.json` re-transcribes every clip and flags viewer names. Viewer names are customer PII, so they live only in the git-ignored `asset/faq/resources/names.json` (`{"blank": [names removed from captions], "check": [names to search for]}`), never in the repo.
-5. **Render**: `npx remotion render FaqQ04 out/faq/FaqQ04.mp4` (compositions `FaqQ01`…`FaqQ14`, in the FAQ folder in Studio).
+1. **faq-single** (`.claude/skills/faq-single/`): a raw livestream → transcript → one raw video per question in `asset/<name>/questions/`.
+2. **faq-shorts** (`.claude/skills/faq-shorts/`), run per question (`/faq-shorts Faq2711Q03`): makes an edit folder `asset/<name>/shorts/<id>/`, asks for the ratio (9:16, 4:5, 1:1, 16:9), B-roll source (your own files dropped into `broll/`, or downloaded after one approval), caption style, music and on-screen text, then cuts, adds cutaways, and previews in Studio. It renders to `asset/<name>/shorts/<id>/<id>.mp4` only after you approve the preview.
+
+Viewer names are customer PII: they live only in the git-ignored `asset/<name>/resources/names.json`, never in the repo.
 
 ## Commands
 

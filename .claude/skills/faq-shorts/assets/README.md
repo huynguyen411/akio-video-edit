@@ -45,4 +45,4 @@ raise it for quieter tracks, lower it for busy ones). Without the file, volume d
 Only add media you are allowed to use (your own, or a free / paid licence that covers it) and
 record the licence in the JSON `credit`. Never add anything showing or naming customers.
 Audio and video files in this folder are git-ignored (too large for git); images, JSON and
-this README are committed.
+this README are committed. (Their synced copies in `public/` are git-ignored.)

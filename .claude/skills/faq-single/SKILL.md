@@ -20,7 +20,7 @@ Layout for a livestream named `<name>` (e.g. `thu6-27-11`, lowercase-with-dashes
 |---|---|
 | Raw livestream (git-ignored) | `asset/<name>/original/<file>` |
 | Transcript, readable text, viewer names (git-ignored) | `asset/<name>/resources/transcript.json`, `readable.txt`, `names.json` |
-| Question list: id, title, parts (committed, no names) | `scripts/faq/spec-<name>.json` |
+| Question list: id, title, parts (git-ignored, no names) | `scripts/faq/spec-<name>.json` |
 | Per-question cuts (git-ignored) | `asset/<name>/questions/<id>.mp4` + `<id>.json` + `<id>.spec.json`, `index.json` |
 
 `asset/` can be a normal folder in the project or, optionally, a symlink to another drive (on this Mac it links to an external SSD to save internal space). The scripts don't care which. Don't create, remove or re-point that link yourself. If `asset/` is a broken link, the drive isn't mounted: ask the user rather than creating a local folder in its place. On exFAT drives macOS adds `._*` sidecar files; ignore them.
@@ -29,7 +29,7 @@ Layout for a livestream named `<name>` (e.g. `thu6-27-11`, lowercase-with-dashes
 - **No customer PII, ever.** Viewer names go only in the git-ignored `asset/<name>/resources/names.json` (`{"blank": [...], "check": [...]}`) and the transcript. Never in titles, ids, the spec, commit messages or chat — when reporting, say "a viewer name at 12.3 s", never the name. `parts` must skip the host reading a viewer's name out.
 - **Always use the GPU** (see "GPU per platform"). The scripts fall back to the CPU only when the GPU path fails, and print that; tell the user when it happens.
 - Cut only. Don't add reframing, captions or any styling here — that's faq-shorts.
-- Commit only when the user asks (only the spec and this skill are committable; all media and transcripts are git-ignored).
+- Commit only when the user asks (only this skill is committable; `asset/`, `public/` and `scripts/` are git-ignored).
 
 ## Workflow
 `S=.claude/skills/faq-single/scripts`; always run Python as `python3 -I -X utf8` (on Windows the command is usually `python`; the bash lines work in Git Bash, which Claude Code uses there).
@@ -70,7 +70,7 @@ Output per question: `<id>.mp4` (H.264, source resolution and fps, AAC 256k), `<
 ### 5. Check and hand over
 - Spot-check a few cuts: first and last second (`ffmpeg -ss 0 -t 2` / `-sseof -2`) — no clipped word at either end, no viewer name.
 - Report to the user: number of questions, total minutes, where the files are, any fallbacks or name flags. Don't paste names.
-- To style a question, go to **faq-shorts**: its `cut.py` takes `<id>.mp4`, `<id>.json` and the spec (copy `<id>.spec.json` into `scripts/faq/`, where `cut.py` finds `fixes.json`).
+- To style a question, run the **faq-shorts** skill with its id (`/faq-shorts Faq2711Q03`); it reads `<id>.mp4`, `<id>.json` and `<id>.spec.json` from here.
 
 ## GPU per platform
 | | Transcribe (`transcribe.py`) | Cut (`split.py`) |

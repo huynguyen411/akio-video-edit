@@ -7,13 +7,12 @@ dist
 out
 
 # Raw inputs (originals, references, resources) stay local, out of Git.
-asset/
+/asset
 
-# Large media that compositions load via staticFile().
-public/**/*.mp4
-public/**/*.mov
-public/**/*.mp3
-public/**/*.wav
+# Media served to Remotion via staticFile() (some folders are symlinks to an external drive),
+# and the per-livestream data in scripts/: all local, out of Git.
+/public
+/scripts
 
 # Media dropped into the faq-shorts skill's asset library (synced into public/ and asset/).
 .claude/skills/*/assets/**/*.mp3
