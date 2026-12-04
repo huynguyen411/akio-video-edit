@@ -29,7 +29,6 @@ edit.json (written by init; the skill fills it from the user's answers):
 import glob, json, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SKILL = os.path.dirname(HERE)
 RATIOS = {"9:16": (1080, 1920), "4:5": (1080, 1350), "1:1": (1080, 1080), "16:9": (1920, 1080)}
 VIDEO = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 IMAGE = {".jpg", ".jpeg", ".png", ".webp", ".heic"}

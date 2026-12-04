@@ -1,6 +1,4 @@
 {
-  "assetSourcing": "auto-search",
-  "_assetSourcing": "Used only for clips edited before per-clip choices; short.py asks the user per clip (edit.json -> broll: own | auto | mix | none)",
   "maxDownloadsPerClip": 14,
   "stockSites": [
     "pexels.com (video, photos)",

@@ -7,7 +7,7 @@ import { fontFamily } from "./font";
 
 /**
  * Studio-only gallery: every banner effect and caption effect side by side on the same sample
- * text, so the user can pick names for src/faq/styles.ts. Scrub or loop it in Studio.
+ * text, so the user can pick names for a clip's edit.json (faq-shorts skill). Scrub or loop it in Studio.
  */
 const WORDS = ["bữa", "ăn", "cân", "đối", "lành", "mạnh"];
 const SAMPLE: Caption[] = WORDS.map((w, i) => ({

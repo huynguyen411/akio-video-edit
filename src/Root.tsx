@@ -20,7 +20,7 @@ export const RemotionRoot: React.FC = () => {
           fps={30}
           width={width}
           height={height}
-          defaultProps={{ ...props, cutaways: CUTAWAYS[id] ?? [], style: styleFor(id, style) }}
+          defaultProps={{ ...props, cutaways: CUTAWAYS[id] ?? [], style: styleFor(style) }}
         />
       ))}
       <Composition id="FaqEffects" component={FaqEffects} durationInFrames={150} fps={30} width={1080} height={1920} />

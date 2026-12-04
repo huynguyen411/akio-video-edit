@@ -86,11 +86,10 @@ library["images"] = names("public/faq/images", {".jpg"})
 
 config = json.load(open(os.path.join(ROOT, "..", "config.json"), encoding="utf-8"))
 library["defaults"] = config["defaults"]
-library["assetSourcing"] = config["assetSourcing"]
 if library["defaults"]["music"] not in library["music"] and library["defaults"]["music"] != "none":
     sys.exit(f"config.json default music {library['defaults']['music']!r} is not in assets/music/")
 
 json.dump(library, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print(f"{OUT}: {len(library['music'])} music, {len(library['sfx'])} sfx, "
       f"{len(library['broll'])} broll ({len(library['brollReady'])} trimmed), {len(library['images'])} images; "
-      f"sourcing={library['assetSourcing']}, defaults={library['defaults']}")
+      f"defaults={library['defaults']}")

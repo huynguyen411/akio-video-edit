@@ -289,7 +289,7 @@ for q in spec:
         parts.append(f"[vc]fps={FPS},scale=-2:1080,crop={CROP_W}:1080:{crop_x}:0,split[vf][vb]")
         parts.append(f"[vb]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=28:2,eq=brightness=-0.03:saturation=0.85[bg]")
         parts.append(f"[vf]scale={W}:{FG_H}:flags=lanczos,format=yuva420p[fgs]")
-        parts.append(f"[1:v]format=gray,geq=lum='255*min(1\\,min(Y/140\\,(H-1-Y)/110))'[mask]")
+        parts.append("[1:v]format=gray,geq=lum='255*min(1\\,min(Y/140\\,(H-1-Y)/110))'[mask]")
         parts.append("[fgs][mask]alphamerge[fa]")
         parts.append(f"[bg][fa]overlay=0:{TOP}:shortest=1,format=yuv420p,setsar=1[vo]")
     elif MODE == "pillar":
@@ -311,8 +311,7 @@ for q in spec:
     with os.fdopen(fd, "w") as fh:
         fh.write(";\n".join(parts))
 
-    m = re.fullmatch(r"FaqQ(\d\d)", q["id"])
-    fname = f"q{m[1]}.mp4" if m else re.sub(r"[^a-z0-9]+", "-", q["id"].lower()).strip("-") + ".mp4"
+    fname = re.sub(r"[^a-z0-9]+", "-", q["id"].lower()).strip("-") + ".mp4"
     out_mp4 = os.path.join(public_dir, fname)
     if os.environ.get("CAPTIONS_ONLY"):
         pass  # keep the existing mp4, only regenerate caption data

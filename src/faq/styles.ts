@@ -23,25 +23,5 @@ export const DEFAULT_STYLE: ClipStyle = {
   caption: isCaption(library.defaults.caption) ? library.defaults.caption : "highlight",
 };
 
-/**
- * Per-clip overrides; anything left out uses DEFAULT_STYLE. Clips made with the skill's short.py
- * carry their chosen style in clips.json instead, which wins over everything here.
- */
-export const CLIP_STYLES: Record<string, Partial<ClipStyle>> = {
-  FaqQ06: { music: "serene-view" },
-};
-
-/** Overrides for every clip whose id starts with the prefix (one per source livestream). */
-export const BATCH_STYLES: Record<string, Partial<ClipStyle>> = {
-  Faq2711: { music: "serene-view" }, // Thu 6, 27.11 livestream
-};
-
-const batchStyle = (id: string): Partial<ClipStyle> =>
-  Object.entries(BATCH_STYLES).find(([prefix]) => id.startsWith(prefix))?.[1] ?? {};
-
-export const styleFor = (id: string, chosen?: Partial<ClipStyle>): ClipStyle => ({
-  ...DEFAULT_STYLE,
-  ...batchStyle(id),
-  ...CLIP_STYLES[id],
-  ...chosen,
-});
+/** A clip's style: what the user chose in the skill (stored in clips.json), the rest from DEFAULT_STYLE. */
+export const styleFor = (chosen?: Partial<ClipStyle>): ClipStyle => ({ ...DEFAULT_STYLE, ...chosen });
