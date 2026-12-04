@@ -6,15 +6,16 @@ import type { MusicName } from "./music";
 export type ClipStyle = {
   music: MusicName;
   banner: BannerEffectName;
-  caption: CaptionEffectName;
+  /** "none" turns the captions off. */
+  caption: CaptionEffectName | "none";
 };
 
 const isBanner = (n: string): n is BannerEffectName => n in BANNER_EFFECTS;
-const isCaption = (n: string): n is CaptionEffectName => n in CAPTION_EFFECTS;
+const isCaption = (n: string): n is CaptionEffectName | "none" => n === "none" || n in CAPTION_EFFECTS;
 
 /**
  * Used when the user doesn't pick a style. Set in the faq-shorts skill's config.json
- * ("defaults"), copied here by scripts/faq/sync_assets.py.
+ * ("defaults"), copied here by the skill's scripts/sync_assets.py.
  */
 export const DEFAULT_STYLE: ClipStyle = {
   music: library.defaults.music,
@@ -22,9 +23,25 @@ export const DEFAULT_STYLE: ClipStyle = {
   caption: isCaption(library.defaults.caption) ? library.defaults.caption : "highlight",
 };
 
-/** Per-clip overrides; anything left out uses DEFAULT_STYLE. */
+/**
+ * Per-clip overrides; anything left out uses DEFAULT_STYLE. Clips made with the skill's short.py
+ * carry their chosen style in clips.json instead, which wins over everything here.
+ */
 export const CLIP_STYLES: Record<string, Partial<ClipStyle>> = {
   FaqQ06: { music: "serene-view" },
 };
 
-export const styleFor = (id: string): ClipStyle => ({ ...DEFAULT_STYLE, ...CLIP_STYLES[id] });
+/** Overrides for every clip whose id starts with the prefix (one per source livestream). */
+export const BATCH_STYLES: Record<string, Partial<ClipStyle>> = {
+  Faq2711: { music: "serene-view" }, // Thu 6, 27.11 livestream
+};
+
+const batchStyle = (id: string): Partial<ClipStyle> =>
+  Object.entries(BATCH_STYLES).find(([prefix]) => id.startsWith(prefix))?.[1] ?? {};
+
+export const styleFor = (id: string, chosen?: Partial<ClipStyle>): ClipStyle => ({
+  ...DEFAULT_STYLE,
+  ...batchStyle(id),
+  ...CLIP_STYLES[id],
+  ...chosen,
+});

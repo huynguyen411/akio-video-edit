@@ -1,5 +1,6 @@
 import React from "react";
 import { fontFamily } from "../../font";
+import { useLayout } from "../../layout";
 
 export const RED = "#D7262E";
 
@@ -11,23 +12,28 @@ export type BannerProps = {
 };
 
 /** Positions the stacked headline blocks; every banner effect renders inside this. */
-export const BannerStack: React.FC<{ at: BannerProps["at"]; children: React.ReactNode }> = ({ at, children }) => (
-  <div
-    style={{
-      position: "absolute",
-      ...(at === "top" ? { top: 160 } : { bottom: 400 }),
-      left: 40,
-      right: 40,
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      gap: 10,
-      fontFamily,
-    }}
-  >
-    {children}
-  </div>
-);
+export const BannerStack: React.FC<{ at: BannerProps["at"]; children: React.ReactNode }> = ({ at, children }) => {
+  const { banner: L } = useLayout();
+  return (
+    <div
+      style={{
+        position: "absolute",
+        ...(at === "top" ? { top: L.top } : { bottom: L.bottom }),
+        left: 40,
+        right: 40,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 10,
+        fontFamily,
+        transform: `scale(${L.scale})`,
+        transformOrigin: at === "top" ? "50% 0%" : "50% 100%",
+      }}
+    >
+      {children}
+    </div>
+  );
+};
 
 /** One headline block in the house colours; effects add their own animation styles. */
 export const blockStyle = (first: boolean): React.CSSProperties => ({

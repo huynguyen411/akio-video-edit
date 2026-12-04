@@ -8,6 +8,7 @@ import {
 } from "remotion";
 import { CAPTION_EFFECTS, type CaptionEffectName } from "./effects";
 import { fontFamily } from "./font";
+import { useLayout } from "./layout";
 
 const LINGER_MS = 700; // how long a line stays up after its last word when the speaker pauses
 
@@ -19,16 +20,16 @@ type Page = {
 
 /**
  * Word-by-word karaoke captions in the lower third. Lines follow `pageStarts` (phrase
- * boundaries computed by scripts/faq/cut.py) instead of a fixed time window.
+ * boundaries computed by the faq-shorts skill's cut.py) instead of a fixed time window.
  */
-export const Captions: React.FC<{ captions: Caption[]; pageStarts: number[]; effect: CaptionEffectName }> = ({
+export const Captions: React.FC<{ captions: Caption[]; pageStarts: number[]; effect: CaptionEffectName | "none" }> = ({
   captions,
   pageStarts,
   effect,
 }) => {
-  const Word = CAPTION_EFFECTS[effect].component;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { caption: L } = useLayout();
   const ms = (frame / fps) * 1000;
 
   const pages = useMemo<Page[]>(() => {
@@ -46,7 +47,8 @@ export const Captions: React.FC<{ captions: Caption[]; pageStarts: number[]; eff
   }, [captions, pageStarts]);
 
   const page = pages.find((p) => ms >= p.startMs && ms < p.startMs + p.durationMs);
-  if (!page) return null;
+  if (!page || effect === "none") return null;
+  const Word = CAPTION_EFFECTS[effect].component;
 
   const enter = spring({
     frame: frame - Math.round((page.startMs / 1000) * fps),
@@ -59,9 +61,9 @@ export const Captions: React.FC<{ captions: Caption[]; pageStarts: number[]; eff
     <div
       style={{
         position: "absolute",
-        left: 80,
-        right: 80,
-        bottom: 170,
+        left: L.side,
+        right: L.side,
+        bottom: L.bottom,
         display: "flex",
         justifyContent: "center",
         fontFamily,
@@ -70,11 +72,11 @@ export const Captions: React.FC<{ captions: Caption[]; pageStarts: number[]; eff
       <div
         style={{
           textAlign: "center",
-          fontSize: 56,
+          fontSize: L.font,
           fontWeight: 900,
           lineHeight: 1.2,
           color: "white",
-          WebkitTextStroke: "8px black",
+          WebkitTextStroke: `${L.stroke}px black`,
           paintOrder: "stroke fill",
           textShadow: "0 6px 18px rgba(0,0,0,0.45)",
           transform: `scale(${interpolate(enter, [0, 1], [0.85, 1])})`,

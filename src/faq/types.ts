@@ -10,14 +10,21 @@ export type InsertItem = {
   label: string;
 };
 
-/** A full-screen stock clip that cuts away from the doctor while he keeps talking. */
+/** Full-screen footage or a photo that cuts away from the speaker while they keep talking. */
 export type BrollCutaway = {
   kind: "broll";
   /** Clip seconds the cutaway is on screen (clamped to the clip end). */
   from: number;
   to: number;
-  /** Trimmed, silent clip in public/, e.g. "faq/broll/mat-ngu.mp4". */
+  /**
+   * Silent video or a photo (.jpg/.png/.webp) in public/, e.g. "faq/broll/mat-ngu.mp4" or
+   * "faq/clips/Faq2711Q03/images/dau-phu.jpg". Photos get a slow push-in.
+   */
   src: string;
+  /** Video only: second of the source to start from (default 0). */
+  start?: number;
+  /** Video only: playback speed; below 1 stretches a source that is shorter than the cutaway. */
+  rate?: number;
   /** Headline: first line white-on-red, second line red-on-white. */
   banner: string[];
   /** Where the headline sits; pick the side that keeps faces clear. Default "top". */
@@ -42,7 +49,7 @@ export type Presenter = { name: string; role: string };
 export type FaqClipProps = {
   /** Question shown at the top, one entry per line. */
   title: string[];
-  /** Trimmed clip in public/, e.g. "faq/clips/q01.mp4". */
+  /** Trimmed clip in public/, e.g. "faq/clips/Faq2711Q03/faq2711q03.mp4". */
   src: string;
   durationInFrames: number;
   /** Frames (in the clip) where a pause was cut out — used to alternate zoom. */
@@ -59,4 +66,11 @@ export type FaqClipProps = {
   style: ClipStyle;
 };
 
-export type FaqClipEntry = Omit<FaqClipProps, "cutaways" | "style"> & { id: string };
+export type FaqClipEntry = Omit<FaqClipProps, "cutaways" | "style"> & {
+  id: string;
+  /** Frame size from the chosen ratio; older clips without it are 1080x1920. */
+  width?: number;
+  height?: number;
+  /** Style chosen for this clip in the skill's edit.json. */
+  style?: Partial<ClipStyle>;
+};

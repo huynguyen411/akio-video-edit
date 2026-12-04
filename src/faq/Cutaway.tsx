@@ -12,6 +12,7 @@ import {
 } from "remotion";
 import { BANNER_EFFECTS, type BannerEffectName } from "./effects";
 import { fontFamily } from "./font";
+import { useLayout } from "./layout";
 import { SFX } from "./sfx";
 import type { BrollCutaway, Cutaway, SlideCutaway } from "./types";
 
@@ -20,16 +21,32 @@ const DARK_RED = "#8E1218";
 const GREEN = "#1F8A4C";
 const INK = "#1D2433";
 
-/** Full-screen stock footage with a slow push-in and a headline. */
+const isPhoto = (src: string) => /\.(jpe?g|png|webp)$/i.test(src);
+
+/** Full-screen footage or photo with a slow push-in and a headline. */
 const BrollShot: React.FC<{ cutaway: BrollCutaway; banner: BannerEffectName }> = ({ cutaway, banner }) => {
   const Banner = BANNER_EFFECTS[banner].component;
   const frame = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
-  const zoom = interpolate(frame, [0, durationInFrames], [1.04, 1.14]);
+  const { durationInFrames, fps } = useVideoConfig();
+  const photo = isPhoto(cutaway.src);
+  // Photos have no motion of their own, so they get a stronger push-in.
+  const zoom = interpolate(frame, [0, durationInFrames], photo ? [1.02, 1.18] : [1.04, 1.14]);
+  const fill = { width: "100%", height: "100%" } as const;
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
       <AbsoluteFill style={{ transform: `scale(${zoom})` }}>
-        <Video src={staticFile(cutaway.src)} muted objectFit="cover" style={{ width: "100%", height: "100%" }} />
+        {photo ? (
+          <Img src={staticFile(cutaway.src)} style={{ ...fill, objectFit: "cover" }} />
+        ) : (
+          <Video
+            src={staticFile(cutaway.src)}
+            muted
+            objectFit="cover"
+            style={fill}
+            trimBefore={cutaway.start ? Math.round(cutaway.start * fps) : undefined}
+            playbackRate={cutaway.rate ?? 1}
+          />
+        )}
       </AbsoluteFill>
       <AbsoluteFill
         style={{
@@ -61,9 +78,10 @@ const Paper: React.FC = () => (
 const Ribbon: React.FC<{ title: string }> = ({ title }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { slide: L } = useLayout();
   const p = spring({ frame: frame - 2, fps, config: { damping: 200 }, durationInFrames: 12 });
   return (
-    <div style={{ position: "absolute", top: 170, left: 0, right: 0, display: "flex", justifyContent: "center" }}>
+    <div style={{ position: "absolute", top: L.ribbonTop, left: 0, right: 0, display: "flex", justifyContent: "center" }}>
       <div style={{ position: "relative", clipPath: `inset(0 ${(1 - p) * 100}% 0 0)` }}>
         <div
           style={{
@@ -83,8 +101,8 @@ const Ribbon: React.FC<{ title: string }> = ({ title }) => {
             color: "white",
             fontFamily,
             fontWeight: 900,
-            fontSize: 54,
-            padding: "14px 40px",
+            fontSize: L.ribbonFont,
+            padding: `${L.ribbonFont * 0.26}px ${L.ribbonFont * 0.74}px`,
             boxShadow: "0 10px 24px rgba(0,0,0,0.25)",
           }}
         >
@@ -95,11 +113,12 @@ const Ribbon: React.FC<{ title: string }> = ({ title }) => {
   );
 };
 
-const MineralTile: React.FC<{ progress: number }> = ({ progress }) => (
+const MineralTile: React.FC<{ progress: number; size: number }> = ({ progress, size }) => (
   <div
     style={{
       width: 250,
       height: 250,
+      zoom: size / 250,
       borderRadius: 30,
       background: `linear-gradient(160deg, #2FB36A, ${GREEN})`,
       color: "white",
@@ -120,10 +139,20 @@ const MineralTile: React.FC<{ progress: number }> = ({ progress }) => (
 /** Paper slide: ribbon title, optional Mg tile, and photo tiles popping in a 2-column grid. */
 const PaperSlide: React.FC<{ cutaway: SlideCutaway }> = ({ cutaway }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, width, height } = useVideoConfig();
+  const { slide: L, tall, wide } = useLayout();
   const tileIn = spring({ frame: frame - 4, fps, config: { damping: 11, stiffness: 160 } });
   const itemFrame = (at: number) => Math.round((at - cutaway.from) * fps);
-  const tile = 440;
+  // Tiles: 2 columns (up to 4 in one row on 16:9), as large as fits between the ribbon and the captions.
+  const n = cutaway.items.length;
+  const GAP = 28;
+  const cols = n <= 1 ? 1 : tall ? 2 : wide ? Math.min(n, 4) : 2;
+  const rows = Math.ceil(n / cols);
+  const mineral = cutaway.mineral ? Math.min(250, (height - L.top - L.bottom) * 0.3) : 0;
+  const availH = height - L.top - L.bottom - (mineral ? mineral + 36 : 0);
+  const tileH = (t: number) => 14 + (t - 20) * 0.68 + 64 * (t / 440); // photo + label
+  let tile = Math.min(440, (width - 80 - GAP * (cols - 1)) / cols);
+  while (tile > 120 && rows * tileH(tile) + GAP * (rows - 1) > availH) tile -= 4;
 
   return (
     <AbsoluteFill>
@@ -132,8 +161,8 @@ const PaperSlide: React.FC<{ cutaway: SlideCutaway }> = ({ cutaway }) => {
       <div
         style={{
           position: "absolute",
-          top: 300,
-          bottom: 330,
+          top: L.top,
+          bottom: L.bottom,
           left: 0,
           right: 0,
           display: "flex",
@@ -143,14 +172,14 @@ const PaperSlide: React.FC<{ cutaway: SlideCutaway }> = ({ cutaway }) => {
           gap: 36,
         }}
       >
-        {cutaway.mineral ? <MineralTile progress={tileIn} /> : null}
+        {cutaway.mineral ? <MineralTile progress={tileIn} size={mineral} /> : null}
         <div
           style={{
             display: "flex",
             flexWrap: "wrap",
             justifyContent: "center",
-            gap: 28,
-            width: tile * 2 + 28,
+            gap: GAP,
+            width: tile * cols + GAP * (cols - 1),
           }}
         >
           {cutaway.items.map((it, i) => {
@@ -175,7 +204,7 @@ const PaperSlide: React.FC<{ cutaway: SlideCutaway }> = ({ cutaway }) => {
                 <div
                   style={{
                     fontFamily,
-                    fontSize: 38,
+                    fontSize: 38 * (tile / 440),
                     fontWeight: 800,
                     color: INK,
                     textAlign: "center",

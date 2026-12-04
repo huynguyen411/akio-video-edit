@@ -11,16 +11,16 @@ const faqClips = clips as FaqClipEntry[];
 export const RemotionRoot: React.FC = () => {
   return (
     <Folder name="FAQ">
-      {faqClips.map(({ id, ...props }) => (
+      {faqClips.map(({ id, width = 1080, height = 1920, style, ...props }) => (
         <Composition
           key={id}
           id={id}
           component={FaqShort}
           durationInFrames={props.durationInFrames}
           fps={30}
-          width={1080}
-          height={1920}
-          defaultProps={{ ...props, cutaways: CUTAWAYS[id] ?? [], style: styleFor(id) }}
+          width={width}
+          height={height}
+          defaultProps={{ ...props, cutaways: CUTAWAYS[id] ?? [], style: styleFor(id, style) }}
         />
       ))}
       <Composition id="FaqEffects" component={FaqEffects} durationInFrames={150} fps={30} width={1080} height={1920} />

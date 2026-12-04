@@ -11,6 +11,7 @@ import {
 } from "remotion";
 import { Captions } from "./Captions";
 import { fontFamily } from "./font";
+import { useLayout } from "./layout";
 import { CutawayView } from "./Cutaway";
 import { QuestionHeader } from "./QuestionHeader";
 import { musicFor } from "./music";
@@ -73,6 +74,7 @@ const DEFAULT_PRESENTER: Presenter = { name: "BS. Lê Quang Hào", role: "Tư v�
 const PresenterTag: React.FC<{ presenter: Presenter }> = ({ presenter }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { presenter: L } = useLayout();
   const opacity = interpolate(
     frame,
     [fps * 0.8, fps * 1.3, fps * 5, fps * 5.5],
@@ -83,11 +85,12 @@ const PresenterTag: React.FC<{ presenter: Presenter }> = ({ presenter }) => {
     <div
       style={{
         position: "absolute",
-        left: 80,
-        bottom: 480,
+        left: L.left,
+        bottom: L.bottom,
         fontFamily,
         opacity,
-        transform: `translateX(${interpolate(opacity, [0, 1], [-40, 0])}px)`,
+        transform: `translateX(${interpolate(opacity, [0, 1], [-40, 0])}px) scale(${L.scale})`,
+        transformOrigin: "0% 100%",
       }}
     >
       <div

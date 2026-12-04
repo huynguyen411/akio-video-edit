@@ -26,7 +26,7 @@ export const musicFor = (name: MusicName): MusicTrack => {
   if (!track) {
     throw new Error(
       `Unknown music "${name}". Choices: ${Object.keys(MUSIC).join(", ")}. ` +
-        "Add a track to .claude/skills/faq-shorts/assets/music/ and run scripts/faq/sync_assets.py.",
+        "Add a track to .claude/skills/faq-shorts/assets/music/ and run .claude/skills/faq-shorts/scripts/sync_assets.py.",
     );
   }
   return track;
