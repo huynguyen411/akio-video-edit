@@ -54,7 +54,7 @@ For another presenter, change `presenter`. For another language, copy `languages
 - **Ask, don't assume** the choices in step 2. Defaults in `config.json` are only what you suggest first.
 - **Downloads need the user's yes in chat**, as one batch (file, source, licence, size). Choosing "download" in step 2 is not that yes.
 - **Never render before the user has reviewed the preview** and said to render. Every change after that goes back to preview first.
-- **Always use the GPU** (VideoToolbox / MLX); fall back to the CPU only when the GPU path fails, and say so.
+- **Always use the GPU** (Mac: VideoToolbox / MLX; Windows: NVENC, Quick Sync or AMF / CUDA — see "GPU"); fall back to the CPU only when the GPU path fails, and say so.
 - Commit only when the user asks. `asset/`, `public/` and `scripts/` are git-ignored: media, clips, photos and specs stay local.
 
 ## Workflow
@@ -156,12 +156,14 @@ Run it in the background (about 0.7 s per second of video on the GPU). It needs 
 Copy the closest file in `src/faq/effects/banners/` (a `React.FC<BannerProps>` inside `BannerStack` with `blockStyle`) or `src/faq/effects/captions/` (a `CaptionEffect` for one word), register it in `src/faq/effects/index.ts` with a one-line label, check it in the `FaqEffects` gallery. Keep the house colours (red `#D7262E`, white, yellow `#FFE14D`) unless asked otherwise.
 
 ## GPU
-| Step | GPU path | Fallback |
-|---|---|---|
-| Cut, media | VideoToolbox decode + `h264_videotoolbox` (12 Mbps clip, 8 Mbps B-roll) | `CUT_CPU=1` → libx264 |
-| Name check | MLX `large-v3-turbo` (~13 s per clip) | faster-whisper `small` on the CPU |
-| Render | `--gl=angle --hardware-acceleration=if-possible --video-bitrate=8M` (in `short.py render`) | drop the flags |
-| Stills | `--gl=angle` | – |
+| Step | macOS (Apple Silicon) | Windows / Linux | Fallback |
+|---|---|---|---|
+| Cut, media (`scripts/gpu.py`) | VideoToolbox decode + `h264_videotoolbox` | NVENC (`-hwaccel cuda` + `h264_nvenc`), else Quick Sync `h264_qsv`, else AMF `h264_amf` — the first that test-encodes | `CUT_CPU=1` or a failed encode → libx264 |
+| Name check | MLX `large-v3-turbo` (~13 s per clip) | faster-whisper `large-v3-turbo` on CUDA (NVIDIA only) | faster-whisper `small` on the CPU |
+| Render | `--gl=angle --hardware-acceleration=if-possible --video-bitrate=8M` (in `short.py render`) | same | drop the flags |
+| Stills | `--gl=angle` | same | – |
+
+Bitrates: 12 Mbps for the talking-head clip, 8 Mbps for B-roll. `cut` and `media` print `encoder: …`; tell the user when it says libx264. Windows needs an ffmpeg build with the GPU encoders on `PATH` (e.g. gyan.dev "full") and, for the CUDA name check, the NVIDIA libraries the faq-single skill lists. On Windows run Python as `python` if `python3` isn't found.
 
 Always pass `--video-bitrate` when hardware-encoding (VideoToolbox ignores `--crf`). Don't pipe a render into `head` (it can kill the render); log to a file. Run `cut` for one clip at a time — each run rewrites `clips.json`.
 

@@ -25,6 +25,9 @@ The clip goes to <public_dir>/<id>.mp4; its entry (captions, cuts, size, ...) is
 """
 import argparse, json, subprocess, sys, os, re, tempfile, unicodedata
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder off sys.path
+import gpu  # noqa: E402
+
 RATIOS = {"9:16": (1080, 1920), "4:5": (1080, 1350), "1:1": (1080, 1080), "16:9": (1920, 1080)}
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -320,19 +323,25 @@ for q in spec:
     if os.environ.get("CAPTIONS_ONLY"):
         pass  # keep the existing mp4, only regenerate caption data
     else:
-      # On a Mac, decode and encode on the GPU (VideoToolbox) by default: ~4x faster than libx264.
-      # VideoToolbox ignores CRF, so it gets a fixed bitrate high enough for an intermediate clip.
-      # CUT_CPU=1 forces the libx264 software encode.
-      gpu = sys.platform == "darwin" and not os.environ.get("CUT_CPU")
-      venc = (["-c:v", "h264_videotoolbox", "-b:v", "12M", "-pix_fmt", "yuv420p"] if gpu
-              else ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"])
-      subprocess.run([
-        "ffmpeg", "-v", "error", "-y", *(["-hwaccel", "videotoolbox"] if gpu else []),
-        "-ss", f"{shift:.3f}", "-to", f"{ranges[-1][1] + 1:.3f}", "-i", src, *(["-f", "lavfi", "-i", f"color=white:s={W}x{FG_H}:r={FPS}"] if MODE == "framed" else []),
-        "-/filter_complex", fc_path, "-map", "[vo]", "-map", "[ao]",
-        *venc,
-        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_mp4,
-    ], check=True)
+      # Decode and encode on the GPU (gpu.py: VideoToolbox on a Mac; NVENC / Quick Sync / AMF on
+      # Windows): ~4x faster than libx264. GPU encoders ignore CRF, so they get a fixed bitrate high
+      # enough for an intermediate clip. CUT_CPU=1, or a failed GPU encode, uses libx264.
+      def encode(enc):
+        return subprocess.run([
+          "ffmpeg", "-v", "error", "-y", *enc[1],
+          "-ss", f"{shift:.3f}", "-to", f"{ranges[-1][1] + 1:.3f}", "-i", src, *(["-f", "lavfi", "-i", f"color=white:s={W}x{FG_H}:r={FPS}"] if MODE == "framed" else []),
+          "-/filter_complex", fc_path, "-map", "[vo]", "-map", "[ao]",
+          *enc[2], "-pix_fmt", "yuv420p",
+          "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", out_mp4,
+        ]).returncode == 0
+      enc = gpu.pick("12M", 18)
+      print(q["id"], f"encoder: {enc[0]}", flush=True)
+      ok = encode(enc)
+      if not ok and enc[0] != gpu.cpu(18)[0]:
+        print(q["id"], f"{enc[0]} encode failed - falling back to libx264 on the CPU", flush=True)
+        ok = encode(gpu.cpu(18))
+      if not ok:
+        sys.exit(f"{q['id']}: ffmpeg failed")
     os.remove(fc_path)
 
     old = existing.get(q["id"])

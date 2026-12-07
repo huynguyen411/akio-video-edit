@@ -26,7 +26,10 @@ edit.json (written by init; the skill fills it from the user's answers):
   cropX / cropY / fit   optional framing (see cut.py)
   remove    [[s, e], ...] stretches left out, in seconds of the question video (written by trim)
 """
-import glob, json, os, re, subprocess, sys, time
+import glob, json, os, re, shutil, subprocess, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder off sys.path
+import gpu  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = json.load(open(os.path.join(os.path.dirname(HERE), "config.json"), encoding="utf-8"))
@@ -34,7 +37,6 @@ RATIOS = {"9:16": (1080, 1920), "4:5": (1080, 1350), "1:1": (1080, 1080), "16:9"
 VIDEO = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 IMAGE = {".jpg", ".jpeg", ".png", ".webp", ".heic"}
 CHOICES = ("ratio", "broll", "caption", "banner", "music", "title", "presenter")
-GPU = sys.platform == "darwin" and not os.environ.get("CUT_CPU")
 
 
 def slug(name):
@@ -326,6 +328,7 @@ def cmd_media(arg):
     if not files:
         print(f"nothing in {p['drop']}/")
     fit = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"
+    enc, cpu = None, gpu.cpu(20)  # encoder picked at the first video
     for f in files:
         src = os.path.join(p["drop"], f)
         base, ext = os.path.splitext(f)
@@ -333,12 +336,14 @@ def cmd_media(arg):
         if ext.lower() in VIDEO:
             dst = os.path.join(vdir, s + ".mp4")
             if not os.path.exists(dst) or os.path.getmtime(dst) < os.path.getmtime(src) or size(dst) != (w, h):
-                enc = ["-c:v", "h264_videotoolbox", "-b:v", "8M"] if GPU else ["-c:v", "libx264", "-crf", "20"]
-                ok = ff(*(["-hwaccel", "videotoolbox"] if GPU else []), "-i", src, "-an", "-vf", f"{fit},fps=30",
-                        *enc, "-pix_fmt", "yuv420p", "-movflags", "+faststart", dst)
-                if not ok and GPU:
-                    print(f"  {f}: GPU encode failed - libx264 on the CPU")
-                    ok = ff("-i", src, "-an", "-vf", f"{fit},fps=30", "-c:v", "libx264", "-crf", "20",
+                if enc is None:
+                    enc = gpu.pick("8M", 20)  # GPU (VideoToolbox / NVENC / Quick Sync / AMF) or libx264
+                    print(f"encoder: {enc[0]}")
+                ok = ff(*enc[1], "-i", src, "-an", "-vf", f"{fit},fps=30",
+                        *enc[2], "-pix_fmt", "yuv420p", "-movflags", "+faststart", dst)
+                if not ok and enc[0] != cpu[0]:
+                    print(f"  {f}: {enc[0]} encode failed - libx264 on the CPU")
+                    ok = ff("-i", src, "-an", "-vf", f"{fit},fps=30", *cpu[2],
                             "-pix_fmt", "yuv420p", "-movflags", "+faststart", dst)
                 if not ok:
                     print(f"  {f}: FAILED")
@@ -361,7 +366,8 @@ def cmd_render(arg):
     p = paths(name, qid, video)
     before = os.path.getmtime(p["out"]) if os.path.exists(p["out"]) else 0
     t = time.time()
-    rc = subprocess.run(["npx", "remotion", "render", qid, p["out"], "--gl=angle",
+    # shutil.which finds npx.cmd on Windows, where a bare "npx" isn't found by subprocess.
+    rc = subprocess.run([shutil.which("npx") or "npx", "remotion", "render", qid, p["out"], "--gl=angle",
                          "--hardware-acceleration=if-possible", "--video-bitrate=8M", "--log=error"]).returncode
     fresh = os.path.exists(p["out"]) and os.path.getmtime(p["out"]) > before
     if rc != 0 or not fresh:

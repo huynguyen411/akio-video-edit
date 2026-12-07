@@ -3,8 +3,9 @@
 usage: python -I -X utf8 pii_check.py <names.json> <video or folder> ...
 Re-transcribes each video (every *.mp4 in a folder) and flags viewer names from names.json
 ({"blank": [...], "check": [...]}, kept outside git). Prints the file and the time, never the name.
-On Apple Silicon with `mlx-whisper` installed it transcribes on the GPU via MLX (large-v3-turbo, already used by tx.py); otherwise
-faster-whisper on the CPU. Set TX_BACKEND=cpu to force the CPU path.
+GPU first: Apple Silicon with `mlx-whisper` -> MLX; Windows/Linux with an NVIDIA GPU -> faster-whisper
+on CUDA (both large-v3-turbo, the model faq-single already downloaded). Otherwise, or if the GPU path
+fails, faster-whisper `small` on the CPU. Set TX_BACKEND=cpu to force the CPU path.
 """
 import json, sys, glob, os, re, platform, unicodedata
 
@@ -35,11 +36,38 @@ if use_mlx():
         return [(s["start"], s["text"]) for s in r["segments"]]
 else:
     from faster_whisper import WhisperModel
-    m = WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=16)
+
+    def cuda_ok():
+        if os.environ.get("TX_BACKEND") == "cpu":
+            return False
+        try:
+            import ctranslate2
+            return ctranslate2.get_cuda_device_count() > 0
+        except Exception:
+            return False
+
+    _model = {}
+
+    def model(device):
+        if device not in _model:
+            _model[device] = (WhisperModel("large-v3-turbo", device="cuda", compute_type="float16") if device == "cuda"
+                              else WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=os.cpu_count() or 8))
+        return _model[device]
+
+    device = "cuda" if cuda_ok() else "cpu"
+    print(f"backend faster-whisper {'CUDA (GPU)' if device == 'cuda' else '(CPU)'}", flush=True)
 
     def transcribe(f):
-        segs, _ = m.transcribe(f, language=LANGUAGE, vad_filter=True)
-        return [(s.start, s.text) for s in segs]
+        global device
+        try:
+            segs, _ = model(device).transcribe(f, language=LANGUAGE, vad_filter=True)
+            return [(s.start, s.text) for s in segs]
+        except Exception as e:  # e.g. missing cuBLAS / cuDNN DLLs on Windows: fall back, and say so
+            if device == "cpu":
+                raise
+            print(f"GPU transcription failed ({e}); falling back to the CPU", flush=True)
+            device = "cpu"
+            return transcribe(f)
 
 
 files = []
